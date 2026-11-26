@@ -19,7 +19,7 @@ Write, organize, present and share, all from the same document.
   <img alt="Experimental" src="https://img.shields.io/badge/status-experimental-697386?style=flat-square" />
 </p>
 
-[Download for Windows](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.0-preview.1) · [Screenshots](#screenshots) · [Features](#from-an-idea-to-a-finished-document) · [Get started](#get-started) · [The story](#the-story-a-vibe-coding-experiment-six-months-apart) · [Report an issue](https://github.com/wojiao-yc/MarkVein/issues)
+[Download for Windows](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.1-preview.1) · [Screenshots](#screenshots) · [Features](#from-an-idea-to-a-finished-document) · [Get started](#get-started) · [The story](#the-story-a-vibe-coding-experiment-six-months-apart) · [Report an issue](https://github.com/wojiao-yc/MarkVein/issues)
 
 </div>
 
@@ -75,13 +75,23 @@ The app also includes six built-in themes, custom accent colors, separate body a
 | [![PDF and HTML page preview](docs/images/export-en.png)](docs/images/export-en.png) | [![Appearance settings](docs/images/themes-en.png)](docs/images/themes-en.png) |
 | Adjust layout before exporting PDF or standalone HTML | Choose a reading palette and personalize the accent color |
 
+| Custom accent color | Applied to your workspace |
+| :---: | :---: |
+| [![Custom accent color picker](docs/images/custom-color-en.png)](docs/images/custom-color-en.png) | [![Workspace with a custom accent](docs/images/custom-workspace-en.png)](docs/images/custom-workspace-en.png) |
+| Choose a color visually or enter HEX and RGB values | Tabs, outlines, selections and controls follow your palette |
+
+| Body and code font settings | Your typography in the editor |
+| :---: | :---: |
+| [![Font and editor width settings](docs/images/fonts-en.png)](docs/images/fonts-en.png) | [![Georgia body text and Consolas code](docs/images/font-workspace-en.png)](docs/images/font-workspace-en.png) |
+| Choose body and code fonts independently, with a shared layout preview | Font choices apply to body text, headings and code |
+
 These are screenshots of the actual app, with English interface labels and sample documents. Click an image to view it at full size. The [Chinese README](README.md) has matching Chinese screenshots.
 
 ## Get started
 
 ### Download and try it
 
-**[Download MarkVein 0.2.0 for Windows x64](https://github.com/wojiao-yc/MarkVein/releases/download/v0.2.0-preview.1/MarkVein-0.2.0-setup.exe)** · [Release notes and checksums](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.0-preview.1)
+**[Download MarkVein 0.2.1 for Windows x64](https://github.com/wojiao-yc/MarkVein/releases/download/v0.2.1-preview.1/MarkVein-0.2.1-setup.exe)** · [Release notes and checksums](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.1-preview.1)
 
 Run the installer after downloading. You do not need Node.js, Python or the source code. Switch between Chinese and English in Settings.
 
@@ -113,7 +123,7 @@ npm run pack:win
 The installer is written to:
 
 ```text
-desktop/dist/MarkVein-0.2.0-setup.exe
+desktop/dist/MarkVein-0.2.1-setup.exe
 ```
 
 Share this installer with testers. For an unpacked build, run `npm run pack:dir` and archive the **entire** `desktop/dist/win-unpacked` folder. Recipients can extract it and run `MarkVein.exe`. The first build may download Electron and packaging tools.

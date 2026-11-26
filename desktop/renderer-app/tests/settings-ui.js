@@ -54,6 +54,35 @@ export async function runSettings({ state, view, settle, load }) {
     state.openSettingsWindow('editor'); await settle(); document.querySelector('.settings-font-footer button').click(); await settle(300);
     assert(getComputedStyle(view.scrollDOM).fontFamily.includes('Segoe UI') && !getComputedStyle(view.scrollDOM).fontFamily.includes('SimSun'), 'Use theme fonts left an old override behind');
   });
+  await test('custom accent controls never overlap the palette and the hue bar stays reachable in both languages', async () => {
+    const saved = { enabled: state.themeAccentEnabled, hex: state.themeAccentHex, locale: state.appLanguage };
+    const intersects = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    try {
+      state.themeAccentEnabled = true; state.themeAccentHex = '#8758c2'; state.openSettingsWindow('appearance');
+      for (const locale of ['zh-CN', 'en-US']) {
+        state.appLanguage = locale;
+        for (const width of [1400, 1100, 780, 640]) {
+          await window.documentToolsTest.controls({ width, height: 900 }); await settle(160);
+          const editor = document.querySelector('.settings-theme-color-editor'), palette = editor.querySelector('.settings-theme-color-sv-area'), hue = editor.querySelector('.settings-theme-color-hue-slider');
+          const bounds = editor.getBoundingClientRect(), panel = palette.getBoundingClientRect();
+          assert(editor.scrollWidth <= editor.clientWidth + 1, `${locale}/${width}: color editor overflowed`);
+          for (const control of editor.querySelectorAll('input')) {
+            const rect = control.getBoundingClientRect();
+            assert(rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1, `${locale}/${width}: an input escaped the color editor`);
+            assert(!intersects(rect, panel), `${locale}/${width}: palette covered an input or the hue bar`);
+          }
+          hue.scrollIntoView({ block: 'center' }); await settle(50);
+          const rect = hue.getBoundingClientRect();
+          assert(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === hue, `${locale}/${width}: hue bar was covered`);
+          hue.value = '160'; hue.dispatchEvent(new Event('input', { bubbles: true })); await settle(60);
+          assert(Math.abs(state.themeAccentHue - 160) <= 1, `${locale}/${width}: hue input stopped updating the color`);
+        }
+      }
+    } finally {
+      state.themeAccentHex = saved.hex; state.themeAccentEnabled = saved.enabled; state.appLanguage = saved.locale;
+      await window.documentToolsTest.controls({ width: 1280, height: 900 }); await settle(100);
+    }
+  });
   await test('settings navigation and theme/font controls remain reachable in a compact window', async () => {
     try {
       await window.documentToolsTest.controls({ width: 780, height: 740 });

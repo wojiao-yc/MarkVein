@@ -1063,6 +1063,8 @@ body {
   flex-direction: column;
   gap: 14px;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .settings-theme-color-editor.is-disabled {
@@ -1078,7 +1080,8 @@ body {
 
 .settings-theme-color-left {
   display: grid;
-  gap: 32px;
+  min-width: 0;
+  gap: 16px;
   align-content: start;
 }
 
@@ -1097,6 +1100,7 @@ body {
 
 .settings-theme-color-sv-picker {
   width: 100%;
+  min-width: 0;
   max-width: 360px;
   justify-self: end;
 }
@@ -1130,7 +1134,10 @@ body {
 }
 
 .settings-theme-color-hue-slider {
+  display: block;
   width: 100%;
+  min-width: 0;
+  margin: 0;
   height: 16px;
   appearance: none;
   border-radius: 8px;
@@ -1164,9 +1171,10 @@ body {
 }
 
 .settings-theme-color-inputs-section {
-  display: flex;
-  gap: 36px;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
 }
 
 .settings-theme-color-hex-input {
@@ -1174,6 +1182,7 @@ body {
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0;
 }
 
 .settings-theme-color-input-label {
@@ -1184,6 +1193,9 @@ body {
 
 .settings-theme-color-input-field {
   flex: 1;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--yc-border);
@@ -1209,12 +1221,15 @@ body {
   align-items: center;
   gap: 8px;
   flex: 1.5;
+  min-width: 0;
 }
 
 .settings-theme-color-rgb-grid {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   flex: 1;
+  min-width: 0;
 }
 
 .settings-theme-color-rgb-grid .settings-theme-color-input-field {

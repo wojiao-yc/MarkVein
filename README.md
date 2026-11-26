@@ -19,7 +19,7 @@
   <img alt="实验性项目" src="https://img.shields.io/badge/status-experimental-697386?style=flat-square" />
 </p>
 
-[下载 Windows 试用版](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.0-preview.1) · [界面预览](#界面预览) · [功能](#从一个想法到一份完整文档) · [开始使用](#开始使用) · [项目缘起](#项目缘起一次跨越半年的-vibe-coding-实验) · [反馈问题](https://github.com/wojiao-yc/MarkVein/issues)
+[下载 Windows 试用版](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.1-preview.1) · [界面预览](#界面预览) · [功能](#从一个想法到一份完整文档) · [开始使用](#开始使用) · [项目缘起](#项目缘起一次跨越半年的-vibe-coding-实验) · [反馈问题](https://github.com/wojiao-yc/MarkVein/issues)
 
 </div>
 
@@ -75,13 +75,23 @@ MarkVein 直接读写本地 `.md` 文件。你可以从普通文字开始，逐�
 | [![导出分页预览](docs/images/export-zh.png)](docs/images/export-zh.png) | [![主题设置](docs/images/themes-zh.png)](docs/images/themes-zh.png) |
 | 调整排版，预览 PDF 与独立 HTML | 浅色、深色与阅读配色，支持自定义强调色 |
 
+| 自定义强调色 | 应用到工作区 |
+| :---: | :---: |
+| [![自定义颜色调色器](docs/images/custom-color-zh.png)](docs/images/custom-color-zh.png) | [![自定义强调色工作区](docs/images/custom-workspace-zh.png)](docs/images/custom-workspace-zh.png) |
+| 通过调色板、HEX 与 RGB 调整主题色 | 标签、目录、选中状态与控件实时跟随配色 |
+
+| 正文与代码字体设置 | 应用字体后的文档 |
+| :---: | :---: |
+| [![字体与编辑宽度设置](docs/images/fonts-zh.png)](docs/images/fonts-zh.png) | [![宋体正文与等宽代码](docs/images/font-workspace-zh.png)](docs/images/font-workspace-zh.png) |
+| 独立选择正文字体、代码字体，预览宽度与排版 | 字体选择同步应用到正文、标题和代码 |
+
 以上均为实际应用截图；点击图片可查看大图。切换到 [English](README.en.md) 可查看英文界面与英文示例文档。
 
 ## 开始使用
 
 ### 直接下载试用
 
-**[下载 MarkVein 0.2.0 Windows x64 安装包](https://github.com/wojiao-yc/MarkVein/releases/download/v0.2.0-preview.1/MarkVein-0.2.0-setup.exe)** · [Release 说明与校验文件](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.0-preview.1)
+**[下载 MarkVein 0.2.1 Windows x64 安装包](https://github.com/wojiao-yc/MarkVein/releases/download/v0.2.1-preview.1/MarkVein-0.2.1-setup.exe)** · [Release 说明与校验文件](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.1-preview.1)
 
 下载后运行安装包即可，无需安装 Node.js、Python 或下载源码。应用提供中文和 English 界面，可在设置中切换。
 
@@ -113,7 +123,7 @@ npm run pack:win
 安装包输出到：
 
 ```text
-desktop/dist/MarkVein-0.2.0-setup.exe
+desktop/dist/MarkVein-0.2.1-setup.exe
 ```
 
 将这个安装包发给试用者即可；对方无需安装 Node.js 或下载源码。
