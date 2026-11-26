@@ -1,5 +1,7 @@
 <div align="center">
 
+**简体中文** | [English](README.en.md)
+
 <img src="MarkVein.png" width="104" alt="MarkVein 图标" />
 
 # MarkVein
@@ -17,15 +19,15 @@
   <img alt="实验性项目" src="https://img.shields.io/badge/status-experimental-697386?style=flat-square" />
 </p>
 
-[界面预览](#界面预览) · [功能](#从一个想法到一份完整文档) · [开始使用](#开始使用) · [项目缘起](#项目缘起一次跨越半年的-vibe-coding-实验) · [反馈问题](https://github.com/wojiao-yc/MarkVein/issues)
+[下载 Windows 试用版](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.0-preview.1) · [界面预览](#界面预览) · [功能](#从一个想法到一份完整文档) · [开始使用](#开始使用) · [项目缘起](#项目缘起一次跨越半年的-vibe-coding-实验) · [反馈问题](https://github.com/wojiao-yc/MarkVein/issues)
 
 </div>
 
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png" />
-  <img src="docs/images/workspace-light.png" alt="MarkVein 实际界面：本地文件树、Markdown 文档、公式、表格与章节大纲" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark-zh.png" />
+  <img src="docs/images/workspace-light-zh.png" alt="MarkVein 实际界面：本地文件树、Markdown 文档、公式、表格与章节大纲" width="100%" />
 </picture>
 
 ## 从一个想法，到一份完整文档
@@ -47,8 +49,8 @@ MarkVein 直接读写本地 `.md` 文件。你可以从普通文字开始，逐�
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/workspace-light.png" alt="素白主题的 Markdown 编辑界面" /></td>
-    <td width="50%"><img src="docs/images/workspace-dark.png" alt="石墨主题的 Markdown 编辑界面" /></td>
+    <td width="50%"><img src="docs/images/workspace-light-zh.png" alt="素白主题的 Markdown 编辑界面" /></td>
+    <td width="50%"><img src="docs/images/workspace-dark-zh.png" alt="石墨主题的 Markdown 编辑界面" /></td>
   </tr>
   <tr>
     <td align="center">素白 · 清晰、轻盈的日常写作</td>
@@ -56,19 +58,34 @@ MarkVein 直接读写本地 `.md` 文件。你可以从普通文字开始，逐�
   </tr>
 </table>
 
-<details>
-<summary><strong>查看多文档分屏</strong></summary>
+### 不止于编辑
 
-<br />
-<img src="docs/images/workspace-split.png" alt="MarkVein 左右分屏：同时编辑两份本地 Markdown 文档" width="100%" />
+| 多文档分屏 | Markdown 源码 |
+| :---: | :---: |
+| [![左右分屏](docs/images/split-zh.png)](docs/images/split-zh.png) | [![源码编辑](docs/images/source-zh.png)](docs/images/source-zh.png) |
+| 拖动标签安排多个文档，边写边参考 | 在同一份文档里切换源码与预览 |
 
-右键标签可关闭、左右分屏、上下分屏或移到新窗口。也可以将标签拖到编辑区边缘建立分屏，拖到其他标签栏移动文档，拖动分界线调整比例。
+| 展示模式 | 文档检查与整理 |
+| :---: | :---: |
+| [![章节演示](docs/images/presentation-zh.png)](docs/images/presentation-zh.png) | [![图表公式清单](docs/images/tools-zh.png)](docs/images/tools-zh.png) |
+| 按章节演示，侧栏导航与页码跟随内容 | 汇总图表与公式，查看原文并定位 |
 
-</details>
+| 分页与导出 | 六套主题 |
+| :---: | :---: |
+| [![导出分页预览](docs/images/export-zh.png)](docs/images/export-zh.png) | [![主题设置](docs/images/themes-zh.png)](docs/images/themes-zh.png) |
+| 调整排版，预览 PDF 与独立 HTML | 浅色、深色与阅读配色，支持自定义强调色 |
+
+以上均为实际应用截图；点击图片可查看大图。切换到 [English](README.en.md) 可查看英文界面与英文示例文档。
 
 ## 开始使用
 
-当前仓库提供源码，Windows x64 是现有的安装包目标。你可以本地运行，也可以按下方步骤打包后分享给朋友试用。
+### 直接下载试用
+
+**[下载 MarkVein 0.2.0 Windows x64 安装包](https://github.com/wojiao-yc/MarkVein/releases/download/v0.2.0-preview.1/MarkVein-0.2.0-setup.exe)** · [Release 说明与校验文件](https://github.com/wojiao-yc/MarkVein/releases/tag/v0.2.0-preview.1)
+
+下载后运行安装包即可，无需安装 Node.js、Python 或下载源码。应用提供中文和 English 界面，可在设置中切换。
+
+当前发布为试用版，安装包尚未进行代码签名，Windows 可能显示未知发布者提示。
 
 ### 本地开发
 
@@ -96,7 +113,7 @@ npm run pack:win
 安装包输出到：
 
 ```text
-desktop/dist/MarkVein-0.1.0-setup.exe
+desktop/dist/MarkVein-0.2.0-setup.exe
 ```
 
 将这个安装包发给试用者即可；对方无需安装 Node.js 或下载源码。
@@ -125,8 +142,8 @@ desktop/dist/MarkVein-0.1.0-setup.exe
 > **「借过一下。」**
 
 <p align="center">
-  <img src="docs/images/one-punch-man-excuse-me.jpg" width="460" alt="《一拳超人》漫画片段：饿狼以“我也借过一下”的台词回应对手" /><br />
-  <sub>“我也借过一下。”——《一拳超人》漫画片段，原作 ONE、作画村田雄介。<a href="https://www.sohu.com/a/516874809_119620">图片出处</a>，版权归原权利人所有。</sub>
+  <img src="docs/images/one-punch-man-excuse-me.png" width="317" alt="《一拳超人》“抱歉，让让，借个过啊”名场面截图" /><br />
+  <sub>“借过一下。”——用户提供的《一拳超人》名场面截图，原作 ONE、作画村田雄介，版权归原权利人所有。</sub>
 </p>
 
 MarkVein 也因此成为了我观察 AI 编程能力变化的一份记录。欢迎试用，也欢迎带着具体问题来交流。
