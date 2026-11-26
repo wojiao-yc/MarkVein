@@ -47,45 +47,52 @@ MarkVein 直接读写本地 `.md` 文件。你可以从普通文字开始，逐�
 
 ## 界面预览
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/workspace-light-zh.png" alt="素白主题的 Markdown 编辑界面" /></td>
-    <td width="50%"><img src="docs/images/workspace-dark-zh.png" alt="石墨主题的 Markdown 编辑界面" /></td>
-  </tr>
-  <tr>
-    <td align="center">素白 · 清晰、轻盈的日常写作</td>
-    <td align="center">石墨 · 炭灰底色与柔和的蓝灰强调</td>
-  </tr>
-</table>
+从写下第一段话，到整理章节、展示内容和导出成品，下面按一次写作的过程看看 MarkVein。所有截图都来自实际应用，点击可查看大图。[查看英文界面 →](README.en.md#screenshots)
 
-### 不止于编辑
+### 01 · 先把想法写下来
 
-| 多文档分屏 | Markdown 源码 |
+写作时，在预览里直接编辑，标题、表格和公式随输入呈现。需要检查语法或精确调整内容时，切回源码，继续编辑同一份 Markdown。
+
+| 预览：专注内容与排版 | 源码：直接掌握文档结构 |
 | :---: | :---: |
-| [![左右分屏](docs/images/split-zh.png)](docs/images/split-zh.png) | [![源码编辑](docs/images/source-zh.png)](docs/images/source-zh.png) |
-| 拖动标签安排多个文档，边写边参考 | 在同一份文档里切换源码与预览 |
+| [![预览：专注内容与排版](docs/images/workspace-light-zh.png)](docs/images/workspace-light-zh.png) | [![源码：直接掌握文档结构](docs/images/source-zh.png)](docs/images/source-zh.png) |
 
-| 展示模式 | 文档检查与整理 |
+### 02 · 资料放在手边，长文理出头绪
+
+对照笔记、整理资料时，把文档拖到旁边分屏打开。章节多了，就用大纲跳转或拖动整章；图表、公式和引用分散在各处时，文档工具可以汇总清单，并带你回到原文位置。
+
+| 分屏：一边写，一边参考 | 文档工具：从清单回到原文 |
 | :---: | :---: |
-| [![章节演示](docs/images/presentation-zh.png)](docs/images/presentation-zh.png) | [![图表公式清单](docs/images/tools-zh.png)](docs/images/tools-zh.png) |
-| 按章节演示，侧栏导航与页码跟随内容 | 汇总图表与公式，查看原文并定位 |
+| [![分屏：一边写，一边参考](docs/images/split-zh.png)](docs/images/split-zh.png) | [![文档工具：从清单回到原文](docs/images/tools-zh.png)](docs/images/tools-zh.png) |
 
-| 分页与导出 | 六套主题 |
+### 03 · 写完之后，讲给别人看
+
+需要讲解内容时，切到展示模式，按章节推进。需要交付文件时，先在分页预览里检查纸张、边距和字号，再导出 PDF，或导出内嵌图片、字体与附件的独立 HTML。
+
+| 展示：沿着章节讲清思路 | 导出：先看分页，再分享成品 |
 | :---: | :---: |
-| [![导出分页预览](docs/images/export-zh.png)](docs/images/export-zh.png) | [![主题设置](docs/images/themes-zh.png)](docs/images/themes-zh.png) |
-| 调整排版，预览 PDF 与独立 HTML | 浅色、深色与阅读配色，支持自定义强调色 |
+| [![展示：沿着章节讲清思路](docs/images/presentation-zh.png)](docs/images/presentation-zh.png) | [![导出：先看分页，再分享成品](docs/images/export-zh.png)](docs/images/export-zh.png) |
 
-| 自定义强调色 | 应用到工作区 |
+### 04 · 找到舒服的写作环境
+
+**先选一个底色。** 六套内置主题覆盖明亮、深色和纸感阅读风格。下图是石墨主题的实际编辑效果，以及完整的主题选择页。
+
+| 石墨：安静的深色工作区 | 主题：选择适合自己的阅读底色 |
 | :---: | :---: |
-| [![自定义颜色调色器](docs/images/custom-color-zh.png)](docs/images/custom-color-zh.png) | [![自定义强调色工作区](docs/images/custom-workspace-zh.png)](docs/images/custom-workspace-zh.png) |
-| 通过调色板、HEX 与 RGB 调整主题色 | 标签、目录、选中状态与控件实时跟随配色 |
+| [![石墨：安静的深色工作区](docs/images/workspace-dark-zh.png)](docs/images/workspace-dark-zh.png) | [![主题：选择适合自己的阅读底色](docs/images/themes-zh.png)](docs/images/themes-zh.png) |
 
-| 正文与代码字体设置 | 应用字体后的文档 |
+**再加一点自己的颜色。** 通过调色板或 HEX／RGB 设定强调色，目录选中项、按钮和工作区会随之变化。左边调色，右边看它在文档里的样子。
+
+| 选择颜色 | 看看它在工作区里的效果 |
 | :---: | :---: |
-| [![字体与编辑宽度设置](docs/images/fonts-zh.png)](docs/images/fonts-zh.png) | [![宋体正文与等宽代码](docs/images/font-workspace-zh.png)](docs/images/font-workspace-zh.png) |
-| 独立选择正文字体、代码字体，预览宽度与排版 | 字体选择同步应用到正文、标题和代码 |
+| [![选择颜色](docs/images/custom-color-zh.png)](docs/images/custom-color-zh.png) | [![看看它在工作区里的效果](docs/images/custom-workspace-zh.png)](docs/images/custom-workspace-zh.png) |
 
-以上均为实际应用截图；点击图片可查看大图。切换到 [English](README.en.md) 可查看英文界面与英文示例文档。
+**最后，把字调到顺眼。** 正文和代码可以分别选字体，编辑宽度也能一起调整。设置页提供实时排版预览；回到文档，标题、正文和代码会沿用你的选择。示例使用书籍宋体正文和 Consolas 代码字体。
+
+| 选择字体与编辑宽度 | 回到文档，继续写作 |
+| :---: | :---: |
+| [![选择字体与编辑宽度](docs/images/fonts-zh.png)](docs/images/fonts-zh.png) | [![回到文档，继续写作](docs/images/font-workspace-zh.png)](docs/images/font-workspace-zh.png) |
+
 
 ## 开始使用
 
@@ -152,8 +159,8 @@ desktop/dist/MarkVein-0.2.1-setup.exe
 > **「借过一下。」**
 
 <p align="center">
-  <img src="docs/images/one-punch-man-excuse-me.png" width="317" alt="《一拳超人》“抱歉，让让，借个过啊”名场面截图" /><br />
-  <sub>“借过一下。”——用户提供的《一拳超人》名场面截图，原作 ONE、作画村田雄介，版权归原权利人所有。</sub>
+  <img src="docs/images/one-punch-man-excuse-me.jpg" width="680" alt="《一拳超人》“抱歉让让，借个过啊”原始静态封面图" /><br />
+  <sub>抱歉让让，借个过啊。<a href="https://www.bilibili.com/video/BV1DxePe3Ers/">原图出处</a> · 配图版权归原绘者及相关权利人所有。</sub>
 </p>
 
 MarkVein 也因此成为了我观察 AI 编程能力变化的一份记录。欢迎试用，也欢迎带着具体问题来交流。

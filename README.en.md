@@ -47,45 +47,52 @@ The app also includes six built-in themes, custom accent colors, separate body a
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/workspace-light-en.png" alt="Markdown editing in the Default Light theme" /></td>
-    <td width="50%"><img src="docs/images/workspace-dark-en.png" alt="Markdown editing in the Graphite theme" /></td>
-  </tr>
-  <tr>
-    <td align="center">Default Light · clear and quiet</td>
-    <td align="center">Graphite · charcoal with soft blue accents</td>
-  </tr>
-</table>
+Follow a document from its first paragraph through organization, presentation and export. These are screenshots of the actual app; click any image for a closer look. [See the Chinese interface →](README.md#界面预览)
 
-### Beyond the editor
+### 01 · Get the idea onto the page
 
-| Multiple documents | Markdown source |
+Write directly in the preview and see headings, tables and equations take shape as you type. When you need to inspect syntax or make an exact change, switch to source and keep working in the same Markdown file.
+
+| Preview: focus on the words and layout | Source: work directly with the structure |
 | :---: | :---: |
-| [![Side-by-side documents](docs/images/split-en.png)](docs/images/split-en.png) | [![Source editing](docs/images/source-en.png)](docs/images/source-en.png) |
-| Arrange tabs and keep references beside your draft | Switch source and preview in the same document |
+| [![Preview: focus on the words and layout](docs/images/workspace-light-en.png)](docs/images/workspace-light-en.png) | [![Source: work directly with the structure](docs/images/source-en.png)](docs/images/source-en.png) |
 
-| Presentation mode | Document tools |
+### 02 · Keep references close and long documents organized
+
+Drag a document beside your draft to read and write side by side. Use the outline to jump between sections or move a whole chapter. When figures, equations and references are scattered throughout a document, the tools panel brings them into one list and takes you back to their source.
+
+| Split panes: write with references beside you | Document tools: go from the list to the source |
 | :---: | :---: |
-| [![Chapter-based presentation](docs/images/presentation-en.png)](docs/images/presentation-en.png) | [![Figures and equations inventory](docs/images/tools-en.png)](docs/images/tools-en.png) |
-| Present by section with an outline and page navigation | Inspect figures and equations and jump to their source |
+| [![Split panes: write with references beside you](docs/images/split-en.png)](docs/images/split-en.png) | [![Document tools: go from the list to the source](docs/images/tools-en.png)](docs/images/tools-en.png) |
 
-| Page preview and export | Six themes |
+### 03 · Turn the draft into something to share
+
+Switch to Present to walk through the document by section. For a file you can hand to someone else, review the paper size, margins and type in the page preview, then export PDF or standalone HTML with embedded images, fonts and attachments.
+
+| Present: tell the story one section at a time | Export: review the pages before sharing |
 | :---: | :---: |
-| [![PDF and HTML page preview](docs/images/export-en.png)](docs/images/export-en.png) | [![Appearance settings](docs/images/themes-en.png)](docs/images/themes-en.png) |
-| Adjust layout before exporting PDF or standalone HTML | Choose a reading palette and personalize the accent color |
+| [![Present: tell the story one section at a time](docs/images/presentation-en.png)](docs/images/presentation-en.png) | [![Export: review the pages before sharing](docs/images/export-en.png)](docs/images/export-en.png) |
 
-| Custom accent color | Applied to your workspace |
+### 04 · Make the workspace comfortable
+
+**Start with a theme.** Six built-in palettes cover bright, dark and paper-like reading styles. Below are Graphite in everyday use and the full theme selection page.
+
+| Graphite: a quiet dark workspace | Themes: choose your reading palette |
 | :---: | :---: |
-| [![Custom accent color picker](docs/images/custom-color-en.png)](docs/images/custom-color-en.png) | [![Workspace with a custom accent](docs/images/custom-workspace-en.png)](docs/images/custom-workspace-en.png) |
-| Choose a color visually or enter HEX and RGB values | Tabs, outlines, selections and controls follow your palette |
+| [![Graphite: a quiet dark workspace](docs/images/workspace-dark-en.png)](docs/images/workspace-dark-en.png) | [![Themes: choose your reading palette](docs/images/themes-en.png)](docs/images/themes-en.png) |
 
-| Body and code font settings | Your typography in the editor |
+**Add your own color.** Pick an accent visually or enter HEX/RGB values. Outline selections, controls and the workspace follow your choice. Choose it on the left; see it in use on the right.
+
+| Choose an accent color | See it in your workspace |
 | :---: | :---: |
-| [![Font and editor width settings](docs/images/fonts-en.png)](docs/images/fonts-en.png) | [![Georgia body text and Consolas code](docs/images/font-workspace-en.png)](docs/images/font-workspace-en.png) |
-| Choose body and code fonts independently, with a shared layout preview | Font choices apply to body text, headings and code |
+| [![Choose an accent color](docs/images/custom-color-en.png)](docs/images/custom-color-en.png) | [![See it in your workspace](docs/images/custom-workspace-en.png)](docs/images/custom-workspace-en.png) |
 
-These are screenshots of the actual app, with English interface labels and sample documents. Click an image to view it at full size. The [Chinese README](README.md) has matching Chinese screenshots.
+**Then find your type.** Choose body and code fonts independently, and adjust the editor width alongside them. The settings page previews the layout; your document uses the same choices when you return to writing. This example pairs Georgia body text with Consolas code.
+
+| Choose fonts and editor width | Return to the document and keep writing |
+| :---: | :---: |
+| [![Choose fonts and editor width](docs/images/fonts-en.png)](docs/images/fonts-en.png) | [![Return to the document and keep writing](docs/images/font-workspace-en.png)](docs/images/font-workspace-en.png) |
+
 
 ## Get started
 
@@ -150,8 +157,8 @@ That before-and-after experience said more to me than any capability description
 > **“Excuse me, coming through.”**
 
 <p align="center">
-  <img src="docs/images/one-punch-man-excuse-me.png" width="317" alt="The One-Punch Man “excuse me, coming through” scene, using the screenshot supplied by the project author" /><br />
-  <sub>“Excuse me, coming through.” — Screenshot supplied by the project author. One-Punch Man: original story by ONE, art by Yusuke Murata. Rights belong to their respective owners.</sub>
+  <img src="docs/images/one-punch-man-excuse-me.jpg" width="680" alt="The original static cover image of the One-Punch Man “excuse me, coming through” meme" /><br />
+  <sub>“Excuse me, coming through.” <a href="https://www.bilibili.com/video/BV1DxePe3Ers/">Image source</a> · Artwork belongs to its original artist and respective rights holders.</sub>
 </p>
 
 MarkVein has also become a personal record of how AI-assisted programming has changed. Try it out, and feel free to bring specific bugs or ideas to the discussion.
