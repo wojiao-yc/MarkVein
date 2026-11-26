@@ -1,12 +1,19 @@
 const clampColumnCount = (valueInput) => Math.max(1, Number(valueInput || 0));
 
-export const splitMarkdownTableCells = (lineTextInput = "") =>
-  String(lineTextInput || "")
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => String(cell || "").trim());
+// GFM requires pipes inside cells (including code spans) to be escaped.
+// A pipe preceded by an odd number of backslashes belongs to the cell.
+export const splitMarkdownTableCells = (lineTextInput = "") => {
+  const text = String(lineTextInput || "").trim();
+  const cells = []; let start = text.startsWith('|') ? 1 : 0, slashes = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === '|' && slashes % 2 === 0) { cells.push(text.slice(start, i).trim()); start = i + 1; }
+    slashes = text[i] === '\\' ? slashes + 1 : 0;
+  }
+  if (start < text.length || !cells.length) cells.push(text.slice(start).trim());
+  return cells;
+};
+
+export const escapeUnescapedTablePipes = value => String(value).replace(/(\\*)\|/g, (match, slashes) => slashes.length % 2 ? match : `${slashes}\\|`);
 
 export const isMarkdownPipeWrappedTableLine = (lineTextInput = "") =>
   /^\s*\|.*\|\s*$/.test(String(lineTextInput || ""));
@@ -48,7 +55,7 @@ export const markdownTableDelimiterCellFromAlign = (alignInput = "") => {
 };
 
 export const normalizeMarkdownTableCellText = (valueInput = "") =>
-  String(valueInput ?? "")
+  escapeUnescapedTablePipes(valueInput ?? "")
     .replace(/\r?\n/g, " ")
     .trim();
 
@@ -103,6 +110,18 @@ export const parseMarkdownTableModel = (rawTextInput = "") => {
     rows,
     indent
   };
+};
+
+// Row indices are visual indices: zero is the header. The delimiter and column
+// alignment stay in place when a body row becomes the header (or vice versa).
+export const moveMarkdownTableRow = (model, fromInput, toInput) => {
+  const rows = [model.headers, ...model.rows];
+  const index = value => Math.max(0, Math.min(rows.length - 1, Math.trunc(Number(value) || 0)));
+  const from = index(fromInput), to = index(toInput);
+  if (from === to) return model;
+  const [moved] = rows.splice(from, 1);
+  rows.splice(to, 0, moved);
+  return { ...model, headers: rows[0], rows: rows.slice(1) };
 };
 
 export const serializeMarkdownTableModel = (modelInput = {}) => {

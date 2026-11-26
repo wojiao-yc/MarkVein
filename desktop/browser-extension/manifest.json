@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "MarkVein · 收进文档 / Collect answers",
+  "description": "Collect selected AI answers or conversation turns, with source links and images, into MarkVein.",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "action": { "default_popup": "popup.html", "default_title": "收进 MarkVein / Collect into MarkVein" },
+  "background": { "service_worker": "background.js" },
+  "icons": { "128": "icon.png" }
+}

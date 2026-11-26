@@ -1,5 +1,5 @@
 .yc-editor-host .cm-line.cm-block-code-block {
-  font-family: var(--yc-font-mono);
+  font-family: var(--yc-font-code);
   font-size: var(--yc-code-block-font-size);
   line-height: var(--yc-code-block-line-height);
   background: var(--yc-code-block-bg);

@@ -60,5 +60,75 @@
 
 .yc-editor-host .cm-scroller {
   min-height: inherit;
-  padding: var(--yc-doc-top-padding) var(--yc-doc-side-padding) var(--yc-doc-bottom-padding);
+  padding: 0 var(--yc-doc-side-padding);
+}
+
+/* CodeMirror includes content padding in its height map and scroll anchors.
+   Vertical padding on the scroll element offsets those calculations. */
+.yc-editor-host .cm-content {
+  padding-top: var(--yc-doc-top-padding);
+  padding-bottom: var(--yc-doc-bottom-padding);
+}
+
+/* Editing has one scroll owner, so CodeMirror can compensate height changes
+   even when an image finishes loading after focus has left the editor. */
+.yc-editor-shell.is-scrollable,
+.yc-editor-shell.is-scrollable .yc-editor-host,
+.yc-editor-shell.is-scrollable .cm-editor {
+  height: 100%;
+  min-height: 0;
+}
+
+.yc-editor-shell.is-scrollable {
+  overflow: hidden;
+}
+
+.yc-editor-shell.is-scrollable .cm-scroller {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+#app .yc-editor-shell.is-scrollable .cm-scroller.cm-stable-scroll,
+.yc-editor-shell.is-scrollable .cm-scroller.cm-stable-scroll {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  scrollbar-gutter: auto;
+  padding-right: calc(var(--yc-doc-side-padding) + 15px);
+}
+
+/* Preserve native horizontal scrolling; only the vertical thumb is managed. */
+#app .yc-editor-host .cm-stable-scroll::-webkit-scrollbar,
+.yc-editor-host .cm-stable-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 10px;
+}
+
+.cm-document-scrollbar {
+  position: absolute;
+  right: 0;
+  width: 15px;
+  z-index: 6;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+}
+
+.cm-document-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 3px;
+  right: 3px;
+  border-radius: 8px;
+  background: var(--yc-scrollbar-thumb);
+}
+
+.cm-document-scrollbar:hover .cm-document-scrollbar-thumb,
+.cm-document-scrollbar.is-dragging .cm-document-scrollbar-thumb {
+  background: var(--yc-scrollbar-thumb-hover);
+}
+
+.cm-document-scrollbar:focus-visible {
+  outline: 1px solid var(--yc-accent);
+  outline-offset: -1px;
 }

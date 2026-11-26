@@ -55,34 +55,7 @@
           </div>
         </div>
       </div>
-      <div class="editor-chrome-tabs-wrap">
-        <div class="editor-chrome-tabs app-chrome-no-drag" :class="isDark ? 'is-dark' : ''">
-          <button
-            v-for="tab in editorTabsWithMeta"
-            :key="tab.id"
-            type="button"
-            class="editor-tab editor-tab-tip-btn"
-            :class="[
-              activeEditorTabId === tab.id ? 'editor-tab-active' : '',
-              draggedEditorTabDropId === tab.id && draggedEditorTabDropSide === 'before' ? 'is-drop-before' : '',
-              draggedEditorTabDropId === tab.id && draggedEditorTabDropSide === 'after' ? 'is-drop-after' : ''
-            ]"
-            :data-tip="tab.title || ''"
-            :aria-label="tab.title || tab.label"
-            draggable="true"
-            @click="switchEditorTab(tab.id)"
-            @dragstart="onEditorTabDragStart(tab.id)"
-            @dragover="onEditorTabDragOver($event, tab.id)"
-            @drop="onEditorTabDrop($event, tab.id)"
-            @dragend="onEditorTabDragEnd"
-          >
-            <span class="editor-tab-icon" aria-hidden="true">
-              <AppIcon :name="tab.displayKind" class="chrome-icon" />
-            </span>
-            <span class="editor-tab-label">{{ tab.label }}</span>
-            <span class="editor-tab-close" @mousedown.stop @click.stop="closeEditorTab(tab.id)">x</span>
-          </button>
-        </div>
+      <div ref="editorChromeHost" class="editor-chrome-tabs-wrap">
         <div class="editor-chrome-drag-fill" @mousedown="handleChromeDragMouseDown"></div>
       </div>
       <div class="app-chrome-no-drag app-chrome-trailing">
@@ -128,7 +101,7 @@
     <div class="flex flex-1 min-h-0 min-w-0">
     <aside
       v-if="isEditMode"
-      class="sidebar-panel file-sidebar-panel themed-sidebar-shell flex flex-col flex-shrink-0 border-r min-h-0"
+      class="sidebar-panel file-sidebar-panel themed-sidebar-shell flex flex-col flex-shrink-0 min-h-0"
       :style="{ width: `${fileSidebarPanelWidth}px` }"
       :class="[
         isFileSidebarCollapsed ? 'is-collapsed' : '',
@@ -451,9 +424,7 @@
 
           <div class="flex-1 min-w-0">
             <div class="min-w-0 px-1 flex min-h-[28px] items-center">
-              <div class="inspector-step-title truncate text-sm font-medium">
-                {{ stepDisplayTitle(step, index) }}
-              </div>
+              <div class="inspector-step-title presentation-heading text-sm font-medium" v-html="presentationTitles[index]"></div>
             </div>
           </div>
         </div>
@@ -467,9 +438,7 @@
         :style="viewHeaderStyle"
       >
         <div class="header-meta header-meta-inline min-w-0 flex-1">
-          <span class="header-meta-title is-single-line">
-            {{ stepDisplayTitle(activeStep, currentStepIndex) }}
-          </span>
+          <span class="header-meta-title presentation-heading is-single-line" v-html="presentationTitles[currentStepIndex]"></span>
         </div>
         <div class="flex items-center gap-2 sm:gap-3 flex-nowrap shrink-0">
           <span class="header-meta-page">{{ localeText(`第 ${currentStepIndex + 1} / ${steps.length} 页`, `Page ${currentStepIndex + 1} / ${steps.length}`) }}</span>
@@ -482,7 +451,7 @@
         class="workspace-content-shell flex-1 min-h-0"
         :class="[
           !isEditMode ? 'flex flex-col overflow-y-auto' : '',
-          isEditMode && isWorkspaceGraphTabActive ? 'overflow-hidden' : 'overflow-y-auto'
+          isEditMode ? 'overflow-hidden' : 'overflow-y-auto'
         ]"
         :style="(!isEditMode && !gestureNavigationEnabled && !isWorkspaceGraphTabActive && !terminalMaximized)
           ? { paddingBottom: '88px' }
@@ -494,9 +463,7 @@
           :class="[
             !isEditMode
               ? 'mx-auto max-w-none px-10 py-10 flex flex-1 flex-col'
-              : (isWorkspaceGraphTabActive
-                ? 'h-full px-0 py-0'
-                : 'mx-auto max-w-6xl px-10 py-10')
+              : 'h-full px-0 py-0 min-h-0'
           ]"
         >
           <transition name="fade" mode="out-in">
@@ -505,7 +472,7 @@
               class="flex flex-col"
               :class="[
                 !isEditMode ? 'min-h-full flex-1' : '',
-                isEditMode && isWorkspaceGraphTabActive ? 'h-full' : ''
+                isEditMode ? 'h-full min-h-0' : ''
               ]"
             >
               <div
@@ -537,100 +504,42 @@
                 </div>
               </div>
 
-              <div
-                v-else-if="isWorkspaceGraphTabActive"
-                class="flex-1 min-h-0 h-full"
-              >
-                <WorkspaceLinkGraph
-                  :graph-data="workspaceGraphData"
-                  :active-rel-path="activeMarkdownRelPath"
-                  :is-dark="isDark"
-                  @close="closeWorkspaceGraph"
-                  @open-note="handleWorkspaceGraphOpenNote"
-                />
-              </div>
-
-              <div
-                v-else-if="isImagePreviewTabActive"
-                class="min-h-[520px] flex flex-col"
-              >
-                <div class="mx-auto w-full max-w-5xl" :style="displayStyle">
-                  <div
-                    class="mb-3 flex flex-wrap items-center justify-between gap-3 px-1 py-1"
-                    :class="isDark ? 'text-slate-200' : 'text-gray-700'"
-                  >
-                    <div class="min-w-0">
-                      <div class="truncate text-sm font-medium">{{ activeImagePreviewNode?.name || "Image" }}</div>
-                      <div class="truncate text-xs opacity-70">{{ activeImagePreviewNode?.relPath || "" }}</div>
+              <div v-else class="h-full min-h-0 flex flex-col">
+                <EditorWorkspace :chrome-host="editorChromeHost" :dragging-tab="draggedEditorTab" :drop-target="editorTabDropTarget" :panes="editorPanes" :tree="editorSplitTree" :active-pane-id="activeEditorPaneId" :locale-text="localeText" :tab-label="resolveEditorTabLabel"
+                  @activate="activateEditorPane" @resize="editorWorkspace.resize"
+                  @chrome-drag="handleChromeDragMouseDown"
+                  @new-tab="newEditorTab" @tab-menu="openEditorTabMenu" @tab-drag-start="startEditorTabDrag" @tab-drag-over="overEditorTab" @tab-drop="dropEditorTab" @tab-drag-end="endEditorTabDrag" @pane-drop="dropEditorPane"
+                  @select-tab="selectPaneTab" @close-tab="closePaneTab" @resize-start="capturePaneLayouts" @resize-end="restorePaneLayouts">
+                  <template #default="{ pane }">
+                    <div v-if="isNewEditorTab(pane)" class="editor-new-tab-page">
+                      <span class="editor-new-tab-page-title">{{ localeText('新标签页', 'New tab') }}</span>
+                      <div class="editor-new-tab-page-actions">
+                        <button @click="createFileFromTab(pane.id)">{{ localeText('创建新文件', 'Create new file') }} <kbd>Ctrl + N</kbd></button>
+                        <button @click="openFileFromTab(pane.id)">{{ localeText('打开文件', 'Open file') }} <kbd>Ctrl + O</kbd></button>
+                        <button @click="closePaneTab(pane.id, pane.activeTabId)">{{ localeText('关闭标签页', 'Close tab') }}</button>
+                      </div>
                     </div>
-                    <div class="text-xs opacity-70">{{ formatBytes(activeImagePreviewNode?.size || 0) }}</div>
-                  </div>
-                  <div class="flex min-h-[420px] items-center justify-center p-2 md:p-4">
-                    <img
-                      v-if="activeImagePreviewSrc"
-                      :src="activeImagePreviewSrc"
-                      :alt="activeImagePreviewNode?.name || 'image'"
-                      class="max-h-[72vh] w-auto max-w-full object-contain select-none"
-                      draggable="false"
-                    />
-                    <div
-                      v-else
-                      class="text-sm opacity-70"
-                    >
-                      {{ localeText('无法预览当前图片', 'Cannot preview current image') }}
+                    <div v-else-if="pane.activeTabId === EDITOR_GRAPH_TAB_ID" class="h-full min-h-0">
+                      <WorkspaceLinkGraph :graph-data="workspaceGraphData" :active-rel-path="pane.document.relPath" :is-dark="isDark"
+                        @close="activateEditorPane(pane.id); closeWorkspaceGraph()" @open-note="activateEditorPane(pane.id); handleWorkspaceGraphOpenNote($event)"/>
                     </div>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-else
-                class="min-h-[520px] flex flex-col"
-              >
-                <div class="relative flex-1 overflow-y-auto py-2">
-                  <div class="mx-auto" :style="displayStyle">
-                    <div
-                      class="rounded-[28px]"
-                      @dragover.capture="onEditorImageDragOver"
-                      @drop.capture="onEditorImageDrop"
-                      @dragleave.capture="onEditorImageDragLeave"
-                      @paste.capture="onEditorImagePaste"
-                    >
-                      <EditorShell
-                        v-if="isSourceMode"
-                        ref="markdownSourceRef"
-                        :presentation-enabled="false"
-                        :model-value="documentMarkdown"
-                        :dark="isDark"
-                        :current-rel-path="activeMarkdownRelPath"
-                        :wiki-link-files="workspaceMarkdownFiles"
-                        :wiki-link-suggestions="getWikiLinkSuggestions"
-                        :wiki-link-suggestion-select="handleWikiLinkSuggestionSelect"
-                        :locale-text="localeText"
-                        @selection-change="handleEditorSelectionChange"
-                        @update:model-value="updateMarkdown"
-                        @wiki-link-activate="handleEditorWikiLinkActivate"
-                        @external-link-activate="handleEditorExternalLinkActivate"
-                      />
-                      <EditorShell
-                        v-else
-                        ref="markdownEditorRef"
-                        presentation-enabled
-                        :model-value="documentMarkdown"
-                        :dark="isDark"
-                        :current-rel-path="activeMarkdownRelPath"
-                        :wiki-link-files="workspaceMarkdownFiles"
-                        :wiki-link-suggestions="getWikiLinkSuggestions"
-                        :wiki-link-suggestion-select="handleWikiLinkSuggestionSelect"
-                        :locale-text="localeText"
-                        @selection-change="handleEditorSelectionChange"
-                        @update:model-value="updateMarkdown"
-                        @wiki-link-activate="handleEditorWikiLinkActivate"
-                        @external-link-activate="handleEditorExternalLinkActivate"
-                      />
+                    <div v-else-if="paneImage(pane)" class="h-full overflow-auto p-4">
+                      <div class="truncate text-sm mb-3" :title="paneImage(pane).relPath">{{ paneImage(pane).name }}</div>
+                      <img :src="paneImage(pane).src" :alt="paneImage(pane).name" class="max-w-full max-h-full object-contain mx-auto" draggable="false"/>
                     </div>
-                  </div>
-                </div>
+                    <div v-else class="editor-pane-writing" @dragover.capture="activateEditorPane(pane.id); onEditorImageDragOver($event)"
+                      @drop.capture="activateEditorPane(pane.id); onEditorImageDrop($event)" @dragleave.capture="onEditorImageDragLeave"
+                      @paste.capture="activateEditorPane(pane.id); onEditorImagePaste($event)">
+                      <div class="mx-auto h-full min-h-0" :style="displayStyle">
+                        <EditorShell :key="pane.document.id" :ref="api => setPaneEditorRef(pane.id, api)" scrollable shared-document
+                          :presentation-enabled="!isSourceMode" :model-value="pane.document.content" :dark="isDark" :current-rel-path="pane.document.relPath"
+                          :wiki-link-files="workspaceMarkdownFiles" :wiki-link-suggestions="getWikiLinkSuggestions" :wiki-link-suggestion-select="handleWikiLinkSuggestionSelect" :locale-text="localeText"
+                          @selection-change="updatePaneSelection(pane, $event)" @update:model-value="updatePaneMarkdown(pane, $event)"
+                          @wiki-link-activate="activateEditorPane(pane.id); handleEditorWikiLinkActivate($event)" @external-link-activate="handleEditorExternalLinkActivate"/>
+                      </div>
+                    </div>
+                  </template>
+                </EditorWorkspace>
                 <div
                   v-if="showEditorDebugPanel"
                   class="px-1 pt-3 pb-2"
@@ -788,7 +697,7 @@
               <AppIcon name="split" class="term-icon" />
             </button>
             <div v-if="isDesktopPty && desktopSessions.length" class="term-session-select-shell">
-              <select
+              <select v-themed-select
                 class="term-session-select"
                 :value="activeDesktopSessionId"
                 @mousedown.stop
@@ -888,7 +797,7 @@
             <div class="runner-grid">
               <label class="runner-field">
                 <span>执行器</span>
-                <select v-model="executor" class="runner-input">
+                <select v-themed-select v-model="executor" class="runner-input">
                   <option value="local-powershell">PowerShell (Local Runner)</option>
                   <option value="local-pwsh">PowerShell 7 / pwsh</option>
                   <option value="local-cmd">Command Prompt (cmd)</option>
@@ -939,7 +848,7 @@
 
     <aside
       v-if="showInspectorSidebar && isEditMode"
-      class="sidebar-panel inspector-sidebar-panel themed-sidebar-shell flex flex-col flex-shrink-0 border-l min-h-0"
+      class="sidebar-panel inspector-sidebar-panel themed-sidebar-shell flex flex-col flex-shrink-0 min-h-0"
       :style="{ width: `${inspectorSidebarPanelWidth}px` }"
       :class="[
         isInspectorSidebarCollapsed ? 'is-collapsed' : '',
@@ -984,8 +893,20 @@
             v-for="heading in visibleEditorHeadingOutline"
             :key="heading.id"
             @click="handleOutlineSelection(heading)"
+            draggable="true"
+            tabindex="0"
+            :aria-label="localeText(`移动或跳转到章节：${heading.title}`, `Move or go to section: ${heading.title}`)"
+            @dragstart="startOutlineDrag($event, heading)"
+            @dragover="overOutlineDrag($event, heading)"
+            @drop="dropOutlineDrag($event, heading)"
+            @dragend="clearOutlineDrag"
+            @keydown.alt.up.prevent="moveOutlineWithKeyboard(heading, -1)"
+            @keydown.alt.down.prevent="moveOutlineWithKeyboard(heading, 1)"
+            @keydown.enter.prevent="handleOutlineSelection(heading)"
             class="nav-step-item nav-outline-item flex cursor-pointer transition-all border-l-4"
             :class="[
+              outlineDrop?.from === heading.from ? `outline-drop-${outlineDrop.side}` : '',
+              outlineDrag?.from === heading.from ? 'outline-is-dragging' : '',
               activeEditorOutlineIndex === heading.outlineIndex ? 'is-active' : '',
               isInspectorSidebarCollapsed ? 'sidebar-tip-btn' : '',
               'items-center'
@@ -1014,25 +935,22 @@
                 class="flex-1 min-w-0 nav-outline-body"
                 :class="'flex min-h-[30px] items-center is-single-line'"
               >
-                <div class="w-full min-w-0 px-1 py-0.5 text-sm font-medium truncate">
-                  {{ heading.title || localeText('标题', 'Untitled') }}
-                </div>
+                <div class="inspector-outline-title presentation-heading w-full text-sm font-medium" v-html="heading.titleHtml"></div>
               </div>
             </div>
           </div>
           <div
             v-if="!visibleEditorHeadingOutline.length && !isInspectorSidebarCollapsed"
-            class="inspector-empty-card mx-4 mt-4 px-3 py-4 text-xs leading-5"
-            :class="isActiveMarkdownEmpty ? 'is-plain-empty' : 'rounded-xl border'"
+            class="inspector-empty-card is-plain-empty mx-4 mt-4 px-3 py-4 text-xs leading-5"
           >
-            当前文档还没有可用标题，写入 `#` 到 `######` 标题后会显示在这里。
+            {{ localeText('当前文档还没有可用标题，写入 # 到 ###### 标题后会显示在这里。', 'Add a # to ###### heading to see the document outline here.') }}
           </div>
         </template>
       </nav>
 
       <section
-        v-if="isEditMode && !isInspectorSidebarCollapsed && !isInspectorSidebarHidden && activeMarkdownRelPath"
-        class="border-t themed-divider px-4 py-3 space-y-3"
+        v-if="showBacklinks && isEditMode && !isInspectorSidebarCollapsed && !isInspectorSidebarHidden && activeMarkdownRelPath"
+        class="inspector-backlinks border-t themed-divider px-4 py-3 space-y-3"
       >
         <button
           type="button"
@@ -1095,32 +1013,33 @@
         v-if="isEditMode && !isInspectorSidebarCollapsed && !isInspectorSidebarHidden"
         class="border-t themed-divider p-4"
       >
-        <div class="mode-switch-toolbar">
+        <div class="mode-switch-toolbar" role="group" :aria-label="localeText('编辑模式', 'Editor mode')">
           <button
             type="button"
             class="mode-switch-btn"
             :class="mode === 'source' ? 'is-active' : ''"
+            :aria-pressed="mode === 'source'"
             :disabled="!canUseSourceMode"
             @click="setWorkspaceMode('source')"
           >
             <AppIcon name="code" class="mode-switch-icon" />
             <span class="mode-switch-label">{{ localeText("源码", "Source") }}</span>
           </button>
-          <span class="mode-switch-divider" aria-hidden="true"></span>
           <button
             type="button"
             class="mode-switch-btn"
             :class="mode === 'preview' ? 'is-active' : ''"
+            :aria-pressed="mode === 'preview'"
             @click="setWorkspaceMode('preview')"
           >
             <AppIcon name="eye" class="mode-switch-icon" />
             <span class="mode-switch-label">{{ localeText("预览", "Preview") }}</span>
           </button>
-          <span class="mode-switch-divider" aria-hidden="true"></span>
           <button
             type="button"
             class="mode-switch-btn"
             :class="mode === 'view' ? 'is-active' : ''"
+            :aria-pressed="mode === 'view'"
             :disabled="!canUsePresentMode"
             @click="setWorkspaceMode('view')"
           >
@@ -1174,12 +1093,12 @@
       @mousedown.self="closeSettingsWindow"
     >
       <div
-        class="settings-window"
+        class="settings-window settings-studio"
         :class="isDark ? 'is-dark' : ''"
         @mousedown.stop
       >
         <aside class="settings-window-sidebar" :class="isDark ? 'is-dark' : ''">
-          <div class="settings-window-sidebar-title">{{ localeText("设置", "Settings") }}</div>
+          <div class="settings-window-sidebar-title"><span class="settings-brand-mark"><img :src="brandIconUrl" alt="" /></span><span>MarkVein</span></div>
           <button
             v-for="section in settingsSections"
             :key="section.id"
@@ -1197,6 +1116,9 @@
         </aside>
 
         <section class="settings-window-content" :class="isDark ? 'is-dark' : ''">
+          <header class="settings-page-heading">
+            <h1>{{ currentSettingsSectionLabel }}</h1>
+          </header>
           <button
             type="button"
             class="settings-window-close"
@@ -1207,12 +1129,11 @@
             <AppIcon name="close" class="settings-window-close-icon" />
           </button>
 
-          <div class="settings-window-scroll">
+          <div class="settings-window-scroll" :class="{ 'is-document-tools': settingsWindow.section === 'document-tools' }">
             <template v-if="settingsWindow.section === 'general'">
               <div class="settings-window-card" :class="isDark ? 'is-dark' : ''">
                 <div class="settings-window-card-header">
                   <div class="settings-window-card-title">{{ localeText("工作区", "Workspace") }}</div>
-                  <div class="settings-window-card-desc">{{ localeText("当前工作区名称和存储位置", "Current workspace name and storage location") }}</div>
                 </div>
                 <div class="settings-window-card-row">
                   <div class="settings-window-card-row-left">
@@ -1251,14 +1172,22 @@
                     >
                       {{ localeText("打开", "Open") }}
                     </button>
+                  </div>
+                </div>
+                <div v-if="canExportPdf" class="settings-window-card-row">
+                  <div class="settings-window-card-row-left">
+                    <div class="settings-window-card-row-label">{{ localeText("文档导出", "Document Export") }}</div>
+                    <div class="settings-window-card-row-desc">{{ localeText("预览分页并导出 PDF 或独立 HTML", "Preview pages and export PDF or standalone HTML") }}</div>
+                  </div>
+                  <div class="settings-window-card-row-right">
                     <button
-                      v-if="canExportCurrentDocumentPdf"
+                      :disabled="!canExportCurrentDocumentPdf"
                       type="button"
                       class="settings-window-button"
                       :class="isDark ? 'is-dark' : ''"
                       @click="handleExportCurrentDocumentPdf"
                     >
-                      {{ localeText("导出 PDF", "Export PDF") }}
+                      {{ localeText("导出与分页预览", "Export & Page Preview") }}
                     </button>
                   </div>
                 </div>
@@ -1268,7 +1197,7 @@
                     <div class="settings-window-card-row-desc">{{ localeText("切换应用界面语言", "Switch app interface language") }}</div>
                   </div>
                   <div class="settings-window-card-row-right">
-                    <select
+                    <select v-themed-select
                       v-model="appLanguage"
                       class="settings-window-select"
                       :aria-label="localeText('应用语言', 'Application Language')"
@@ -1279,23 +1208,52 @@
                   </div>
                 </div>
               </div>
+              <div class="settings-window-card settings-answer-import">
+                <div class="settings-window-card-header"><div class="settings-window-card-title">{{ localeText('回答导入', 'Answer import') }}</div></div>
+                <div class="settings-window-card-row"><div class="settings-window-card-row-left"><div class="settings-window-card-row-label">{{ localeText('智能粘贴', 'Smart paste') }}</div><div class="settings-window-card-row-desc">{{ localeText('在编辑器直接粘贴回答即可预览。也可以从这里读取剪贴板。', 'Paste an answer into the editor to review it, or read the clipboard here.') }}</div></div><button class="settings-window-button" :disabled="!canUseSourceMode" @click="reviewClipboardAnswer">{{ localeText('预览剪贴板', 'Preview clipboard') }}</button></div>
+                <template v-if="desktopImportBridge">
+                  <div class="settings-window-card-row"><div class="settings-window-card-row-left"><div class="settings-window-card-row-label">{{ localeText('浏览器一键收集', 'Browser collection') }}</div><div class="settings-window-card-row-desc">{{ localeText('Chrome / Edge 扩展：在扩展管理页打开开发者模式，加载扩展文件夹，再粘贴扩展 ID 连接本机应用。', 'Chrome / Edge: enable Developer mode on the extensions page, load the extension folder, then connect its ID below.') }}</div></div><button class="settings-window-button" @click="openBrowserExtension">{{ localeText('打开扩展文件夹', 'Open extension folder') }}</button></div>
+                  <div class="settings-browser-connect"><label for="browser-extension-id">{{ localeText('扩展 ID', 'Extension ID') }}</label><input id="browser-extension-id" v-model="browserExtensionId" placeholder="abcdefghijklmnopabcdefghijklmnop" maxlength="32" spellcheck="false" /><button class="settings-window-button" :disabled="browserConnecting || !/^[a-p]{32}$/.test(browserExtensionId.trim())" @click="connectBrowserExtension">{{ localeText('连接', 'Connect') }}</button></div>
+                  <p class="settings-window-card-desc">{{ localeText('连接会在当前 Windows 用户下注册 Chrome / Edge 的本机通信程序，无需管理员权限。网页只在点击扩展后读取；每次导入都会先预览。', 'Connection registers a native host for the current Windows user; no administrator rights needed. Pages are read only when you click the extension. Every import opens a review.') }}</p>
+                </template>
+                <p v-if="browserImportStatus" role="status" class="settings-window-card-desc">{{ browserImportStatus }}</p>
+              </div>
+            </template>
+
+            <template v-else-if="settingsWindow.section === 'document-tools'">
+              <div class="settings-window-card settings-document-tools" :class="isDark ? 'is-dark' : ''">
+                <div class="settings-window-card-header">
+                  <div class="settings-window-card-desc dt-current-document" :title="activeMarkdownRelPath">{{ activeMarkdownRelPath || localeText('尚未打开文档', 'No document open') }}</div>
+                </div>
+                <div class="settings-window-card-row settings-document-tool-buttons">
+                  <button v-for="tool in documentToolModes" :key="tool.id" type="button" class="settings-window-button" :class="isDark ? 'is-dark' : ''" :aria-pressed="documentToolsMode === tool.id" :data-document-tool="tool.id" @click="documentToolsMode = tool.id">{{ localeText(tool.zh, tool.en) }}</button>
+                </div>
+                <DocumentToolsPanel v-if="isEditMode && canUsePresentMode" :mode="documentToolsMode" :markdown="documentMarkdown" :current-rel-path="activeMarkdownRelPath" :workspace-root="storageRootPath" :files="workspaceMarkdownFiles" :bridge="desktopWindowBridge" :data-bridge="desktopDataBridge" :locale="appLanguage" :dark="isDark" :session="documentToolsSession" @save-session="documentToolsSession = $event" @locate="locateDocumentToolSource" @apply="applyReviewedDocumentChanges" />
+                <div v-else class="settings-window-card-row">{{ localeText('请先在编辑模式下打开 Markdown 文档。', 'Open a Markdown document in edit mode first.') }}</div>
+              </div>
             </template>
 
             <template v-else-if="settingsWindow.section === 'editor'">
+              <div class="settings-window-card settings-typography">
+                <div class="settings-window-card-header"><div class="settings-window-card-title">{{ localeText('字体与布局', 'Typography & layout') }}</div></div>
+                <div class="settings-font-controls">
+                  <div class="settings-font-control"><label for="editor-body-font">{{ localeText('正文字体', 'Body font') }}</label><select v-themed-select id="editor-body-font" v-model="editorFonts.body" class="settings-window-select"><option v-for="font in BODY_FONT_OPTIONS" :key="font.id" :value="font.id">{{ localeText(font.zh, font.en) }}</option></select></div>
+                  <div class="settings-font-control"><label for="editor-code-font">{{ localeText('代码字体', 'Code font') }}</label><select v-themed-select id="editor-code-font" v-model="editorFonts.code" class="settings-window-select"><option v-for="font in CODE_FONT_OPTIONS" :key="font.id" :value="font.id">{{ localeText(font.zh, font.en) }}</option></select></div>
+                </div>
+                <EditorWidthControl v-model="displayWidth" :t="localeText" />
+                <div class="settings-font-footer"><span>{{ localeText('使用本机字体；未安装时自动回退。', 'Uses local fonts, with fallback for missing families.') }}</span><button class="settings-window-button" :disabled="editorFonts.body === 'theme' && editorFonts.code === 'theme'" @click="editorFonts = { body: 'theme', code: 'theme' }">{{ localeText('跟随主题字体', 'Use theme fonts') }}</button></div>
+              </div>
+
               <div class="settings-window-card" :class="isDark ? 'is-dark' : ''">
                 <div class="settings-window-card-header">
-                  <div class="settings-window-card-title">{{ localeText('编辑区布局', 'Editor Layout') }}</div>
-                  <div class="settings-window-card-desc">{{ localeText('调整编辑器宽度', 'Adjust editor width') }}</div>
+                  <div class="settings-window-card-title">{{ localeText('侧栏', 'Sidebar') }}</div>
                 </div>
                 <div class="settings-window-card-row">
                   <div class="settings-window-card-row-left">
-                    <div class="settings-window-card-row-label">{{ localeText('编辑区宽度', 'Editor Width') }}</div>
-                    <div class="settings-window-card-row-desc">{{ localeText(`当前宽度 ${displayWidth}px`, `Current width: ${displayWidth}px`) }}</div>
+                    <label for="editor-show-backlinks" class="settings-window-card-row-label">{{ localeText('显示反向链接', 'Show backlinks') }}</label>
                   </div>
                   <div class="settings-window-card-row-right">
-                    <button type="button" class="settings-window-button" :class="isDark ? 'is-dark' : ''" @click="handleWorkspaceFooterEditorSetting('editor-width-narrower')">{{ localeText('收窄', 'Narrower') }}</button>
-                    <button type="button" class="settings-window-button" :class="isDark ? 'is-dark' : ''" @click="handleWorkspaceFooterEditorSetting('editor-width-wider')">{{ localeText('放宽', 'Wider') }}</button>
-                    <button type="button" class="settings-window-button" :class="isDark ? 'is-dark' : ''" @click="handleWorkspaceFooterEditorSetting('editor-width-reset')">{{ localeText('重置', 'Reset') }}</button>
+                    <input id="editor-show-backlinks" v-model="showBacklinks" type="checkbox" class="settings-window-checkbox" />
                   </div>
                 </div>
               </div>
@@ -1303,7 +1261,6 @@
               <div class="settings-window-card" :class="isDark ? 'is-dark' : ''">
                 <div class="settings-window-card-header">
                   <div class="settings-window-card-title">{{ localeText('调试面板', 'Debug Panel') }}</div>
-                  <div class="settings-window-card-desc">{{ localeText('编辑器底部调试信息面板', 'Editor bottom debug info panel') }}</div>
                 </div>
                 <div class="settings-window-card-row">
                   <div class="settings-window-card-row-left">
@@ -1326,14 +1283,13 @@
               <div class="settings-window-card" :class="isDark ? 'is-dark' : ''">
                 <div class="settings-window-card-header">
                   <div class="settings-window-card-title">{{ localeText('展示模式', 'Presentation Mode') }}</div>
-                  <div class="settings-window-card-desc">{{ localeText('阅读态的翻页和界面折叠', 'Paging and UI collapse in reading mode') }}</div>
                 </div>
                 <div class="settings-window-card-row">
                   <div class="settings-window-card-row-left">
                     <div class="settings-window-card-row-label">{{ localeText('翻页模式', 'Gesture Navigation') }}</div>
                   </div>
                   <div class="settings-window-card-row-right">
-                    <input v-model="gestureNavigationEnabled" type="checkbox" class="settings-window-checkbox" />
+                    <input v-model="gestureNavigationEnabled" type="checkbox" class="settings-window-checkbox" :aria-label="localeText('翻页模式', 'Gesture navigation')" />
                   </div>
                 </div>
                 <div class="settings-window-card-row">
@@ -1341,7 +1297,7 @@
                     <div class="settings-window-card-row-label">{{ localeText('收起顶栏', 'Collapse Header') }}</div>
                   </div>
                   <div class="settings-window-card-row-right">
-                    <input v-model="collapseHeaderInView" type="checkbox" class="settings-window-checkbox" />
+                    <input v-model="collapseHeaderInView" type="checkbox" class="settings-window-checkbox" :aria-label="localeText('收起顶栏', 'Collapse header')" />
                   </div>
                 </div>
                 <div class="settings-window-card-row">
@@ -1349,7 +1305,7 @@
                     <div class="settings-window-card-row-label">{{ localeText("收起步骤栏", "Collapse Steps Sidebar") }}</div>
                   </div>
                   <div class="settings-window-card-row-right">
-                    <input v-model="collapseStepsSidebarInView" type="checkbox" class="settings-window-checkbox" />
+                    <input v-model="collapseStepsSidebarInView" type="checkbox" class="settings-window-checkbox" :aria-label="localeText('收起步骤栏', 'Collapse steps sidebar')" />
                   </div>
                 </div>
               </div>
@@ -1359,7 +1315,6 @@
               <div class="settings-window-card" :class="isDark ? 'is-dark' : ''">
                 <div class="settings-window-card-header">
                   <div class="settings-window-card-title">{{ localeText('主题', 'Theme') }}</div>
-                  <div class="settings-window-card-desc">{{ localeText('选择应用的主题风格', 'Choose app theme style') }}</div>
                 </div>
                 <div class="settings-theme-grid">
                   <button
@@ -1368,11 +1323,13 @@
                     type="button"
                     class="settings-theme-card"
                     :class="[activeThemeId === theme.id ? 'is-active' : '', isDark ? 'is-dark' : '']"
+                    :aria-pressed="activeThemeId === theme.id"
+                    :data-theme-choice="theme.id"
                     @click="applyThemeSelection(theme.id)"
                   >
-                    <span class="settings-theme-swatch" :style="{ background: theme.swatch }"></span>
-                    <span class="settings-theme-name">{{ theme.label }}</span>
-                    <span class="settings-theme-meta">{{ theme.metaLabel }}</span>
+                    <span class="settings-theme-swatch" :style="themePreviewStyle(theme)" aria-hidden="true"><span class="theme-mini-sidebar"><i></i><i></i><i></i></span><span class="theme-mini-page"><span class="theme-mini-title">Aa<span>文</span></span><i></i><i></i><span class="theme-mini-code">{ write(); }</span></span></span>
+                    <span class="settings-theme-caption"><span class="settings-theme-name">{{ localeText(theme.labelZh, theme.label) }}</span><span v-if="activeThemeId === theme.id" class="settings-theme-selected"><AppIcon name="check" />{{ localeText('使用中', 'Active') }}</span></span>
+                    <span class="settings-theme-meta">{{ localeText(theme.descriptionZh, theme.description) }}</span>
                   </button>
                 </div>
                 <div class="settings-window-card-row">
@@ -1408,7 +1365,7 @@
                 <div v-if="!isThemeAccentAdjustableThemeActive" class="settings-window-card-row">
                   <div class="settings-window-card-row-left">
                     <div class="settings-window-card-row-label">{{ localeText('提示', 'Hint') }}</div>
-                    <div class="settings-window-card-row-desc">{{ localeText('当前主题不支持自定义主题色，请切换到 Default Light 或 Default Dark', 'Current theme does not support custom accent color, please switch to Default Light or Default Dark') }}</div>
+                    <div class="settings-window-card-row-desc">{{ localeText('导入主题使用自身的配色规则；内置主题支持自定义强调色。', 'Imported themes define their own palette. Built-in themes support custom accent colors.') }}</div>
                   </div>
                   <div class="settings-window-card-row-right"></div>
                 </div>
@@ -1419,10 +1376,10 @@
                     </div>
                     <div class="settings-window-card-row-right">
                       <button type="button" class="settings-window-button" :disabled="!isThemeAccentAdjustableThemeActive" @click="resetThemeAccentTheme">{{ localeText('重置', 'Reset') }}</button>
-                      <input v-model="themeAccentEnabled" type="checkbox" class="settings-window-checkbox" :disabled="!isThemeAccentAdjustableThemeActive" />
+                      <input v-model="themeAccentEnabled" type="checkbox" class="settings-window-checkbox" :disabled="!isThemeAccentAdjustableThemeActive" :aria-label="localeText('自定义主题色', 'Custom accent color')" />
                     </div>
                   </div>
-                  <div class="settings-window-card-row settings-window-card-row-theme-color">
+                  <div v-if="themeAccentEnabled" class="settings-window-card-row settings-window-card-row-theme-color">
                     <div class="settings-window-card-row-left">
                       <div class="settings-theme-color-editor" :class="themeAccentPickerEnabled ? '' : 'is-disabled'">
                         <div class="settings-theme-color-main">
@@ -1536,18 +1493,38 @@
       </div>
     </div>
 
+    <AnswerImportDialog v-if="incomingAnswer" :payload="incomingAnswer" browser-import :dark="isDark" :locale="appLanguage" @close="finishBrowserImport()" @apply="finishBrowserImport($event)" />
+    <ExportDialog v-if="exportDialogOpen"
+      :markdown="documentMarkdown" :title="stripMarkdownExtension(basenameOfRelPath(activeMarkdownRelPath) || 'document')"
+      :current-rel-path="activeMarkdownRelPath" :workspace-root-path="storageRootPath"
+      :markdown-files="workspaceMarkdownFiles" :bridge="desktopWindowBridge" :locale="appLanguage"
+      @close="exportDialogOpen = false" @locate-source="locateExportSource" />
+    <EditorTabMenu v-if="editorTabMenu" :key="editorTabMenu.key" :x="editorTabMenu.x" :y="editorTabMenu.y" :locale-text="localeText" @close="closeEditorTabMenu" @command="runEditorTabCommand"/>
+    <DocumentConflictDialog v-if="documentConflict" :snapshot="documentConflict" :stale="documentConflictStale" :busy="resolvingDocumentConflict" :locale="appLanguage" :dark="isDark" @close="documentConflict = null" @resolve="resolveDocumentConflict"/>
     <ToastMessage :toast="toast" />
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import EditorWorkspace from './components/EditorWorkspace.vue';
+import EditorTabMenu from './components/EditorTabMenu.vue';
+import DocumentConflictDialog from './components/DocumentConflictDialog.vue';
+import { useEditorWorkspace } from './composables/useEditorWorkspace.js';
 import katex from "katex";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTermTerminal } from "xterm";
 // App-wide icon registry used by the shell, file tree, and terminal toolbars.
 import AppIcon from "./components/AppIcon.vue";
 import ToastMessage from "./components/ToastMessage.vue";
+import ExportDialog from "./components/ExportDialog.vue";
+import DocumentToolsPanel from './components/DocumentToolsPanel.vue';
+import AnswerImportDialog from './components/AnswerImportDialog.vue';
+import EditorWidthControl from './components/EditorWidthControl.vue';
+import brandIconUrl from './assets/markvein.png';
+import { readThemeVariables } from './utils/theme-variables.js';
+import { BODY_FONT_OPTIONS, CODE_FONT_OPTIONS, EDITOR_FONT_STORAGE_KEY, loadEditorFonts, editorFontStyle } from './utils/editor-fonts.js';
+import { moveDocumentSection } from './utils/document-tools.js';
 import WorkspaceLinkGraph from "./components/WorkspaceLinkGraph.vue";
 import EditorShell from "./editor";
 import { setContextMenuRuntimeOptions, setContextMenuLocaleText } from "./editor/extensions/context-menu.js";
@@ -1570,6 +1547,8 @@ import {
 } from "./themes/registry.js";
 import { extractHeadingsFromMarkdown, findHeadingMatch, slugifyHeading } from "./utils/heading-slug";
 import { renderMarkdownToHtml } from "./utils/render-markdown";
+import { renderHeadingToHtml } from "./utils/render-heading.js";
+import { TERMINAL_MINIMUM_CONTRAST } from "./utils/terminal-theme.js";
 import { buildWikiLinkIndex } from "./utils/wiki-link-index";
 import {
   collectWikiLinkTextBlocks,
@@ -1680,13 +1659,15 @@ const collapseHeaderInView = ref(false);
 const collapseStepsSidebarInView = ref(false);
 const appLanguage = ref("zh-CN");
 const availableThemes = computed(() => buildThemeCatalog(importedThemes.value));
+const editorFonts = ref(loadEditorFonts(typeof window !== 'undefined' ? window.localStorage : null));
+const themePreviewStyle = theme => ({ '--sample-bg': theme.preview?.bg || (theme.mode === 'dark' ? '#20242c' : '#ffffff'), '--sample-soft': theme.preview?.soft || (theme.mode === 'dark' ? '#191d24' : '#f3f5f8'), '--sample-text': theme.preview?.text || (theme.mode === 'dark' ? '#e5e8ee' : '#202631'), '--sample-accent': theme.preview?.accent || (theme.mode === 'dark' ? '#9aadd6' : '#5268ad'), '--sample-font': theme.preview?.font || 'sans-serif' });
 const currentThemeDefinition = computed(() => resolveThemeDefinition(activeThemeId.value, importedThemes.value));
 const currentThemeMode = computed(() => resolveThemeMode(activeThemeId.value, importedThemes.value));
 const isDark = computed(() => currentThemeMode.value === "dark");
 const themeAccentEnabled = ref(false);
-const themeAccentRed = ref(155);
-const themeAccentGreen = ref(109);
-const themeAccentBlue = ref(72);
+const themeAccentRed = ref(82);
+const themeAccentGreen = ref(104);
+const themeAccentBlue = ref(173);
 const themeAccentSaturation = ref(100);
 const themeAccentHue = ref(25);
 const themeAccentPickerSaturation = ref(0);
@@ -1878,8 +1859,8 @@ const terminalMaximized = ref(false);
 const terminalTab = ref("terminal");
 const mainRef = ref(null);
 const contentScrollRef = ref(null);
+const editorChromeHost = ref(null);
 const markdownEditorRef = ref(null);
-const markdownSourceRef = ref(null);
 const markdownViewRef = ref(null);
 const fileTreeNavRef = ref(null);
 const showEditorDebugPanel = ref(false);
@@ -1895,14 +1876,130 @@ const isFileSidebarCollapsed = ref(false);
 const isFileSidebarHidden = ref(false);
 const isFileSidebarDragging = ref(false);
 const EDITOR_GRAPH_TAB_ID = "__workspace_graph__";
-const editorTabs = ref([]);
-const activeEditorTabId = ref("");
+const editorWorkspace = useEditorWorkspace();
+const { editorTabs, activeEditorTabId, panes: editorPanes, tree: editorSplitTree, activePaneId: activeEditorPaneId } = editorWorkspace;
+const draggedEditorTab = ref(null), editorTabDropTarget = ref(null), editorTabMenu = ref(null);
+function newEditorTab(paneId = activeEditorPaneId.value) { editorWorkspace.newTab(paneId); closeEditorTabMenu(); }
+function isNewEditorTab(pane) { return (!pane.activeTabId || pane.tabs.find(t => t.id === pane.activeTabId)?.kind === 'new') && !pane.document.relPath && !pane.document.content; }
+function openEditorTabMenu({ event, paneId, tabId }) { editorTabMenu.value = { paneId, tabId, x: event.clientX, y: event.clientY, key: Date.now() }; }
+function closeEditorTabMenu() { editorTabMenu.value = null; }
+async function documentForTab(pane, tab) {
+  if (tab.kind !== 'file' || isImageFileName(basenameOfRelPath(tab.relPath))) return editorWorkspace.createDocument();
+  let doc = editorWorkspace.findDocument(tab.relPath);
+  if (!doc && desktopDataBridge?.readWorkspaceFile) {
+    const result = await desktopDataBridge.readWorkspaceFile({ relPath: tab.relPath });
+    if (!result?.ok || isMarkdownFileTooLarge(result.size)) throw new Error(result?.error || 'Cannot open document');
+    doc = editorWorkspace.findDocument(tab.relPath);
+    if (!doc) { doc = editorWorkspace.createDocument(tab.relPath, String(result.content || '')); markDocumentSaved(tab.relPath, doc.content); doc.saveStatus = 'saved'; }
+  }
+  return doc || pane.document;
+}
+async function runEditorTabCommand(command) {
+  const context = editorTabMenu.value; closeEditorTabMenu();
+  const pane = editorPanes.value.find(p => p.id === context?.paneId), tab = pane?.tabs.find(t => t.id === context.tabId);
+  if (!tab) return;
+  if (command === 'close') { await closePaneTab(pane.id, tab.id); return; }
+  try {
+    if (command === 'window') {
+      if (!desktopWindowBridge?.openEditorWindow) { showToast(localeText('请重启桌面应用以使用新窗口。', 'Restart the desktop app to open a new window.')); return; }
+      if (tab.kind === 'file') await flushPendingMarkdownSave(tab.relPath);
+      const doc = editorWorkspace.findDocument(tab.relPath);
+      if (doc && isMarkdownDirty(doc.relPath, doc.content)) throw new Error(localeText('请先保存此文档。', 'Save the document first.'));
+      const result = await desktopWindowBridge.openEditorWindow({ kind: tab.kind, relPath: tab.relPath || '' });
+      if (!result?.ok) throw new Error(result?.error || 'Cannot open window');
+      return;
+    }
+    const doc = await documentForTab(pane, tab);
+    if (!editorPanes.value.includes(pane) || !pane.tabs.includes(tab)) return;
+    editorWorkspace.split(pane.id, command, { tab, document: doc });
+    await nextTick(); markdownEditorRef.value?.focus();
+  } catch (error) { showToast(String(error.message || error)); }
+}
+function startEditorTabDrag({ event, paneId, tabId }) {
+  closeEditorTabMenu(); draggedEditorTab.value = { paneId, tabId }; editorTabDropTarget.value = null;
+  event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-markvein-tab', JSON.stringify({ paneId, tabId }));
+}
+function overEditorTab({ event, paneId, tabId }) {
+  if (!draggedEditorTab.value) return;
+  event.preventDefault(); event.dataTransfer.dropEffect = 'move';
+  const rect = event.currentTarget.getBoundingClientRect();
+  editorTabDropTarget.value = { paneId, tabId, side: event.clientX < rect.left + rect.width / 2 ? 'before' : 'after' };
+}
+function endEditorTabDrag() { draggedEditorTab.value = null; editorTabDropTarget.value = null; }
+async function moveDraggedEditorTab(paneId, zone, tabId = '', side = 'after') {
+  const drag = draggedEditorTab.value; endEditorTabDrag(); if (!drag) return;
+  const pane = editorPanes.value.find(p => p.id === drag.paneId), tab = pane?.tabs.find(t => t.id === drag.tabId);
+  if (!tab) return;
+  try {
+    await documentForTab(pane, tab);
+    const moved = editorWorkspace.moveTab(drag.paneId, drag.tabId, paneId, zone, tabId, side);
+    if (!moved) return;
+    for (const candidate of editorPanes.value) {
+      const selected = candidate.tabs.find(t => t.id === candidate.activeTabId);
+      if (selected?.kind === 'file' && !isImageFileName(basenameOfRelPath(selected.relPath)) && candidate.document.relPath !== selected.relPath) await loadMarkdownFile(selected.relPath, false, candidate);
+    }
+    activateEditorPane(moved.paneId); await nextTick(); markdownEditorRef.value?.focus();
+  } catch (error) { showToast(String(error.message || error)); }
+}
+function dropEditorTab({ paneId, tabId = '' }) { return moveDraggedEditorTab(paneId, 'center', tabId, editorTabDropTarget.value?.side || 'after'); }
+function dropEditorPane({ paneId, zone }) { return moveDraggedEditorTab(paneId, zone); }
+async function createFileFromTab(paneId = activeEditorPaneId.value) { activateEditorPane(paneId); await createStorageFile({ targetPaneId: paneId }); }
+async function openFileFromTab(paneId = activeEditorPaneId.value) {
+  activateEditorPane(paneId);
+  if (!desktopDataBridge?.pickMarkdownFile) { isFileSidebarHidden.value = false; fileTreeNavRef.value?.focus?.(); return; }
+  try {
+    const result = await desktopDataBridge.pickMarkdownFile({ locale: appLanguage.value });
+    if (result?.canceled || result?.openedInNewWindow) return;
+    if (!result?.ok) throw new Error(result?.error || 'Cannot open file');
+    const pane = editorPanes.value.find(p => p.id === paneId); if (!pane) return;
+    await refreshDesktopStorageTreeSnapshot();
+    const loaded = await loadMarkdownFile(result.relPath, false, pane);
+    if (loaded) { pane.tabs = pane.tabs.filter(t => !(t.kind === 'new' && t.id === pane.activeTabId)); const tab = buildEditorTab({ kind: 'file', relPath: result.relPath }); if (!pane.tabs.some(t => t.id === tab.id)) pane.tabs.push(tab); pane.activeTabId = tab.id; }
+  } catch (error) { showToast(String(error.message || error)); }
+}
+const paneEditorRefs = new Map();
+function setPaneEditorRef(paneId, api) {
+  if (api) paneEditorRefs.set(paneId, api); else paneEditorRefs.delete(paneId);
+  if (activeEditorPaneId.value === paneId) markdownEditorRef.value = api;
+}
+function activateEditorPane(paneId) {
+  editorWorkspace.activate(paneId);
+  markdownEditorRef.value = paneEditorRefs.get(paneId) || null;
+  editorSelection.value = { ...editorWorkspace.activePane.value.selection };
+}
+watch(activeEditorPaneId, paneId => activateEditorPane(paneId), { flush: 'sync' });
+function splitEditorPane(paneId, axis) {
+  editorWorkspace.split(paneId, axis);
+  nextTick(() => { activateEditorPane(activeEditorPaneId.value); markdownEditorRef.value?.focus(); });
+}
+async function closeEditorPane(paneId) {
+  const pane = editorPanes.value.find(p => p.id === paneId);
+  if (!pane) return;
+  const paths = pane.tabs.filter(t => t.kind === 'file').map(t => t.relPath);
+  await Promise.all(paths.map(path => flushPendingMarkdownSave(path)));
+  if (paths.some(path => { const doc = editorWorkspace.findDocument(path); return doc && isMarkdownDirty(path, doc.content); })) return;
+  editorWorkspace.close(paneId);
+  nextTick(() => markdownEditorRef.value?.focus());
+}
+function selectPaneTab(paneId, tabId) { activateEditorPane(paneId); return switchEditorTab(tabId); }
+function closePaneTab(paneId, tabId) { activateEditorPane(paneId); return closeEditorTab(tabId); }
+function updatePaneMarkdown(pane, text) { pane.document.content = text; }
+function updatePaneSelection(pane, selection) {
+  pane.selection = selection;
+  if (pane.id === activeEditorPaneId.value) handleEditorSelectionChange(selection);
+}
+let splitResizeAnchors = [];
+function capturePaneLayouts() { splitResizeAnchors = [...paneEditorRefs.values()].map(api => [api, api.captureLayoutAnchor?.()]); }
+function restorePaneLayouts() { nextTick(() => splitResizeAnchors.forEach(([api, anchor]) => api.refreshLayout?.(anchor))); }
+function paneImage(pane) {
+  const tab = pane.tabs.find(t => t.id === pane.activeTabId);
+  if (!tab?.relPath || !isImageFileName(basenameOfRelPath(tab.relPath))) return null;
+  const node = findStorageNodeByRelPath(storageTree.value, tab.relPath)?.node;
+  return node ? { ...node, src: resolveWorkspaceAssetSrc(node.absPath || node.relPath, { currentRelPath: pane.document.relPath, workspaceRootPath: storageRootPath.value }) } : null;
+}
 let restoringEditorTabs = false;
 let pendingEditorTabsRestoreSnapshot = "";
 let bootstrappingEditorTabs = false;
-const draggedEditorTabId = ref("");
-const draggedEditorTabDropId = ref("");
-const draggedEditorTabDropSide = ref("");
 const draggedStorageNodeId = ref("");
 const storageTreeDropTargetId = ref("");
 const isStorageTreeImportActive = ref(false);
@@ -2040,6 +2137,7 @@ const settingsThemeFileInputRef = ref(null);
 const storageRenameInputRef = ref(null);
 const storageNodeMenuRef = ref(null);
 const backlinksExpanded = ref(true);
+const showBacklinks = ref(true);
 const desktopTabMenu = ref({
   open: false,
   x: 0,
@@ -2236,6 +2334,41 @@ const onTermContextMenuKeydown = (event, menuType = "") => {
 const desktopSessionBuffers = new Map();
 const desktopWindowBridge = typeof window !== "undefined" ? window.desktopWindow : null;
 const desktopPtyBridge = typeof window !== "undefined" ? window.desktopPty : null;
+const desktopImportBridge = window.desktopImport;
+const incomingAnswer = shallowRef(null), browserExtensionId = ref(''), browserConnecting = ref(false), browserImportStatus = ref('');
+let unsubscribeBrowserImport, receivingBrowserImport = false;
+async function receiveBrowserImport() {
+  if (incomingAnswer.value || receivingBrowserImport || !desktopImportBridge?.next) return;
+  receivingBrowserImport = true;
+  try { const payload = await desktopImportBridge.next(); if (payload?.turns) { closeSettingsWindow(); incomingAnswer.value = payload; } }
+  finally { receivingBrowserImport = false; }
+}
+async function finishBrowserImport(result) {
+  incomingAnswer.value = null;
+  if (result?.relPath) {
+    try { await refreshDesktopStorageTreeSnapshot(); await openMarkdownFileByRelPath(result.relPath); showToast(localeText('回答已导入，可在文档工具中继续检查。', 'Answer imported. Continue reviewing it in Document Tools.')); }
+    catch (error) { showToast(localeText('文档已保存，请从工作区打开：', 'Document saved. Open it from the workspace: ') + result.relPath); }
+  }
+  await receiveBrowserImport();
+}
+async function reviewClipboardAnswer() {
+  try {
+    const payload = desktopImportBridge?.readClipboard ? desktopImportBridge.readClipboard() : { text: await navigator.clipboard.readText() };
+    if (!payload.html?.trim() && !payload.text?.trim()) { browserImportStatus.value = localeText('剪贴板为空。', 'Clipboard is empty.'); return; }
+    closeSettingsWindow(); await nextTick(); markdownEditorRef.value?.reviewAnswer(payload);
+  } catch (error) { browserImportStatus.value = error.message; }
+}
+async function openBrowserExtension() {
+  const result = await desktopImportBridge.extension(); browserImportStatus.value = result?.ok ? result.folder : result?.error;
+}
+async function connectBrowserExtension() {
+  browserConnecting.value = true;
+  try { const result = await desktopImportBridge.register({ extensionId: browserExtensionId.value.trim() }); browserImportStatus.value = result?.ok ? localeText('已连接。回到浏览器，选择回答后点击「收进 MarkVein」。', 'Connected. Select answers in your browser and click Collect into MarkVein.') : result?.error; }
+  catch (error) { browserImportStatus.value = error.message; }
+  finally { browserConnecting.value = false; }
+}
+onMounted(() => { unsubscribeBrowserImport = desktopImportBridge?.onAvailable(receiveBrowserImport); void receiveBrowserImport(); });
+onBeforeUnmount(() => unsubscribeBrowserImport?.());
 const desktopDataBridge = typeof window !== "undefined" ? window.desktopData : null;
 const isDesktopStorage = Boolean(
   desktopDataBridge?.getWorkspaceRoot
@@ -2245,7 +2378,7 @@ const isDesktopStorage = Boolean(
 );
 const canPickWorkspaceRoot = Boolean(desktopDataBridge?.pickWorkspaceRoot);
 const canOpenWorkspaceRoot = Boolean(desktopDataBridge?.openWorkspaceDir);
-const canExportPdf = Boolean(desktopWindowBridge?.exportPdf);
+const canExportPdf = Boolean(desktopWindowBridge?.saveDocumentExport);
 const canWorkspaceFileIO = Boolean(
   desktopDataBridge?.readWorkspaceFile
   && desktopDataBridge?.writeWorkspaceFile
@@ -2306,12 +2439,14 @@ const TERMINAL_MAX_SNAP_GAP = 20;
 const GESTURE_NAV_STORAGE_KEY = "yc-doc.gesture-nav.v1";
 const VIEW_HEADER_COLLAPSE_STORAGE_KEY = "yc-doc.view-header-collapse.v1";
 const VIEW_STEPS_SIDEBAR_COLLAPSE_STORAGE_KEY = "yc-doc.view-steps-sidebar-collapse.v1";
+const SHOW_BACKLINKS_STORAGE_KEY = "yc-doc.show-backlinks.v1";
 const APP_LANGUAGE_STORAGE_KEY = "yc-doc.app-language.v1";
 const STORAGE_TREE_STORAGE_KEY = "yc-doc.storage-tree.v1";
 const STORAGE_EXPANDED_STORAGE_KEY = "yc-doc.storage-expanded.v1";
 const STORAGE_SELECTED_STORAGE_KEY = "yc-doc.storage-selected.v1";
 const STORAGE_SORT_MODE_STORAGE_KEY = "yc-doc.storage-sort-mode.v1";
-const EDITOR_TABS_STORAGE_KEY = "yc-doc.editor-tabs.v2";
+const editorWindowKey = new URLSearchParams(window.location.search).get("editorWindow") || "";
+const EDITOR_TABS_STORAGE_KEY = "yc-doc.editor-tabs.v2" + (editorWindowKey ? `.${editorWindowKey}` : "");
 const LEGACY_EDITOR_TABS_STORAGE_KEY = "yc-doc.editor-tabs.v1";
 const THEME_PREFS_STORAGE_KEY = "yc-doc.theme-prefs.v2";
 const LEGACY_THEME_PREFS_STORAGE_KEY = "yc-doc.theme-prefs.v1";
@@ -2320,7 +2455,7 @@ const WIKI_LINK_INDEX_DEBOUNCE_MS = 220;
 const CUSTOM_THEME_STYLE_ID = "yc-doc-custom-theme-style";
 const LEGACY_THEME_COLOR_THEME_ID = "theme-color";
 const DEFAULT_DARK_THEME_ID = "default-dark";
-const ACCENT_CUSTOMIZABLE_THEME_IDS = new Set([DEFAULT_THEME_ID, DEFAULT_DARK_THEME_ID]);
+const ACCENT_CUSTOMIZABLE_THEME_IDS = new Set(buildThemeCatalog().map(theme => theme.id));
 const normalizeAppLanguage = (languageInput = "") => {
   const normalized = String(languageInput || "").trim().toLowerCase();
   if (normalized.startsWith("en")) {
@@ -2337,6 +2472,7 @@ const localeText = (zhTextInput = "", enTextInput = "") => {
 const SETTINGS_SECTION_CONFIG = Object.freeze([
   { id: "general", labelZh: "通用", labelEn: "General", icon: "settings" },
   { id: "editor", labelZh: "编辑器", labelEn: "Editor", icon: "tool" },
+  { id: "document-tools", labelZh: "文档工具", labelEn: "Document Tools", icon: "file" },
   { id: "view", labelZh: "展示模式", labelEn: "Presentation", icon: "image" },
   { id: "appearance", labelZh: "外观", labelEn: "Appearance", icon: "apps" }
 ]);
@@ -2363,16 +2499,16 @@ const padHex = (value) => clampByte(value).toString(16).padStart(2, "0");
 
 const rgbToHex = ({ r = 0, g = 0, b = 0 } = {}) => `#${padHex(r)}${padHex(g)}${padHex(b)}`;
 
-const hexToRgb = (value, fallback = { r: 155, g: 109, b: 72 }) => {
+const hexToRgb = (value, fallback = { r: 82, g: 104, b: 173 }) => {
   const raw = String(value || "").trim().replace(/^#/, "");
   const normalized = raw.length === 3
     ? raw.split("").map((segment) => segment + segment).join("")
     : raw;
   if (!/^[\da-fA-F]{6}$/.test(normalized)) {
     return {
-      r: clampByte(fallback.r, 155),
-      g: clampByte(fallback.g, 109),
-      b: clampByte(fallback.b, 72)
+      r: clampByte(fallback.r, 82),
+      g: clampByte(fallback.g, 104),
+      b: clampByte(fallback.b, 173)
     };
   }
   return {
@@ -2711,7 +2847,7 @@ const resolvedXtermTheme = computed(() => {
   if (!palette) {
     return baseTheme;
   }
-  const accentContrast = palette.accentContrast === "#ffffff" ? "#111827" : "#ffffff";
+  const accentContrast = relativeLuminance(palette.accentRgb) > 0.179 ? "#111827" : "#ffffff";
   return {
     ...baseTheme,
     cursor: rgbToCss(palette.accentRgb),
@@ -2721,12 +2857,20 @@ const resolvedXtermTheme = computed(() => {
   };
 });
 
-const appThemeInlineStyle = computed(() => buildThemeAccentThemeStyle({
+const appThemeInlineStyle = computed(() => ({ ...buildThemeAccentThemeStyle({
   enabled: isThemeAccentOverrideActive.value,
   rgb: effectiveThemeAccentRgb.value,
   saturation: effectiveThemeAccentSaturation.value,
   dark: currentThemeMode.value === "dark"
-}));
+}), ...editorFontStyle(editorFonts.value) }));
+watch(editorFonts, prefs => {
+  try { localStorage.setItem(EDITOR_FONT_STORAGE_KEY, JSON.stringify(prefs)); } catch {}
+}, { deep: true });
+watch([editorFonts, activeThemeId], async () => {
+  const anchors = [...paneEditorRefs.values()].map(api => [api, api.captureLayoutAnchor?.()]);
+  await nextTick();
+  for (const [api, anchor] of anchors) api.refreshLayout?.(anchor);
+}, { deep: true });
 
 const bridgedFloatingThemeVars = new Set();
 
@@ -2748,31 +2892,21 @@ const syncFloatingThemeBridge = () => {
   if (typeof window === "undefined" || typeof document === "undefined" || !document.body) {
     return;
   }
-  const appRoot = document.getElementById("app");
+  // Vue's mount container also has id="app". Theme attributes and overrides
+  // belong to the rendered shell, which teleported dialogs must follow.
+  const appRoot = document.querySelector(".app-root-shell");
   if (!appRoot) {
     return;
   }
-  const computedStyle = window.getComputedStyle(appRoot);
-  const nextNames = new Set();
-  for (let index = 0; index < computedStyle.length; index += 1) {
-    const propertyName = computedStyle.item(index);
-    if (!propertyName || !propertyName.startsWith("--yc-")) {
-      continue;
-    }
-    const value = computedStyle.getPropertyValue(propertyName);
-    if (!value) {
-      continue;
-    }
-    document.body.style.setProperty(propertyName, value);
-    nextNames.add(propertyName);
-  }
-  for (const propertyName of bridgedFloatingThemeVars) {
-    if (!nextNames.has(propertyName)) {
-      document.body.style.removeProperty(propertyName);
-    }
-  }
+  // Remove the previous bridge before reading: a removed imported-theme token
+  // must not survive by inheriting its old value from body.
+  for (const name of bridgedFloatingThemeVars) document.body.style.removeProperty(name);
+  const values = readThemeVariables(appRoot);
   bridgedFloatingThemeVars.clear();
-  nextNames.forEach((propertyName) => bridgedFloatingThemeVars.add(propertyName));
+  for (const [name, value] of values) {
+    document.body.style.setProperty(name, value);
+    bridgedFloatingThemeVars.add(name);
+  }
   document.body.dataset.theme = String(activeThemeId.value || "");
   document.body.dataset.themeMode = String(currentThemeMode.value || "light");
   document.body.classList.toggle("dark-ui", currentThemeMode.value === "dark");
@@ -2807,9 +2941,9 @@ const persistThemeAccentThemePrefs = () => {
   try {
     localStorage.setItem(THEME_ACCENT_THEME_STORAGE_KEY, JSON.stringify({
       enabled: themeAccentEnabled.value,
-      r: clampByte(themeAccentRed.value, 155),
-      g: clampByte(themeAccentGreen.value, 109),
-      b: clampByte(themeAccentBlue.value, 72),
+      r: clampByte(themeAccentRed.value, 82),
+      g: clampByte(themeAccentGreen.value, 104),
+      b: clampByte(themeAccentBlue.value, 173),
       saturation: clamp(Number(themeAccentSaturation.value) || 100, 65, 145)
     }));
   } catch {
@@ -2819,7 +2953,7 @@ const persistThemeAccentThemePrefs = () => {
 
 const resetThemeAccentTheme = () => {
   themeAccentEnabled.value = false;
-  applyThemeAccentRgb({ r: 155, g: 109, b: 72 });
+  applyThemeAccentRgb(hexToRgb(currentThemeDefinition.value?.preview?.accent));
   themeAccentSaturation.value = 100;
   persistThemeAccentThemePrefs();
 };
@@ -2902,6 +3036,11 @@ const {
   displayStyle,
   resetDisplayWidth
 } = useResizable();
+watch(displayWidth, async () => {
+  const anchors = [...paneEditorRefs.values()].map(api => [api, api.captureLayoutAnchor?.()]);
+  await nextTick();
+  for (const [api, anchor] of anchors) api.refreshLayout?.(anchor);
+});
 
 const adjustVisualEditorWidth = (delta) => {
   const maxWidth = typeof window === "undefined" ? 1160 : Math.min(1160, window.innerWidth - 80);
@@ -2910,7 +3049,7 @@ const adjustVisualEditorWidth = (delta) => {
 
 const contentPaneKey = computed(() => (
   isEditMode.value
-    ? `${mode.value}:${activeEditorTabId.value || activeMarkdownRelPath.value || "blank"}`
+    ? 'edit-workspace'
     : `${mode.value}:${currentId.value}`
 ));
 
@@ -2927,11 +3066,7 @@ const canUsePresentMode = computed(() => (
   && Boolean(activeMarkdownRelPath.value)
 ));
 
-const getActiveMarkdownEditorApi = () => (
-  isSourceMode.value
-    ? markdownSourceRef.value
-    : markdownEditorRef.value
-);
+const getActiveMarkdownEditorApi = () => markdownEditorRef.value;
 
 const canExportCurrentDocumentPdf = computed(() => Boolean(
   canExportPdf
@@ -3090,6 +3225,7 @@ async function focusStepInEditMode(index) {
 
 const {
   activeMarkdownRelPath,
+  acceptExternalMarkdown,
   activeStep,
   clearScheduledMarkdownSave,
   currentId,
@@ -3098,6 +3234,8 @@ const {
   extractHeadingOutline,
   extractMarkdownSections,
   flushPendingMarkdownSave,
+  flushAllMarkdownSaves,
+  markDocumentSaved,
   formatBytes,
   isFirstStep,
   isMarkdownDirty,
@@ -3119,6 +3257,8 @@ const {
   stepDisplayTitle,
   writeActiveMarkdownNow
 } = useMarkdownDocument({
+  workspace: editorWorkspace,
+  localeText,
   isEditMode,
   desktopDataBridge,
   isDesktopStorage,
@@ -3126,6 +3266,10 @@ const {
   showToast,
   focusStepInEditMode
 });
+
+const presentationTitles = computed(() =>
+  steps.value.map((step, index) => renderHeadingToHtml(stepDisplayTitle(step, index)))
+);
 
 const isActiveMarkdownEmpty = computed(() =>
   !String(documentMarkdown.value || "")
@@ -3161,9 +3305,64 @@ const editorHeadingOutline = computed(() => (
   typeof extractHeadingOutline === "function"
     ? extractHeadingOutline(documentMarkdown.value)
     : []
-));
+).map(heading => ({
+  ...heading,
+  titleHtml: renderHeadingToHtml(heading.title || localeText('标题', 'Untitled'))
+})));
 
 const collapsedOutlineHeadingIds = ref([]);
+const documentToolsMode = ref('inventory');
+const documentToolsSession = shallowRef(null);
+const documentToolModes = [
+  { id: 'inventory', zh: '图表公式', en: 'Figures & Equations' },
+  { id: 'resources', zh: '资源检查', en: 'Resource Check' }, { id: 'cleanup', zh: 'Markdown 检查', en: 'Markdown Check' }
+];
+const outlineDrag = ref(null), outlineDrop = ref(null);
+const clearOutlineDrag = () => { outlineDrag.value = null; outlineDrop.value = null; };
+function startOutlineDrag(event, heading) {
+  outlineDrag.value = { from: heading.from, markdown: documentMarkdown.value, relPath: activeMarkdownRelPath.value };
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('application/x-markvein-section', String(heading.from));
+}
+function overOutlineDrag(event, heading) {
+  if (!outlineDrag.value) return;
+  event.preventDefault();
+  const rect = event.currentTarget.getBoundingClientRect(), side = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+  const valid = moveDocumentSection(documentMarkdown.value, editorHeadingOutline.value, outlineDrag.value.from, heading.from, side);
+  outlineDrop.value = valid ? { from: heading.from, side } : null;
+  event.dataTransfer.dropEffect = valid ? 'move' : 'none';
+  const nav = event.currentTarget.closest('nav'), bounds = nav?.getBoundingClientRect();
+  if (bounds && event.clientY < bounds.top + 32) nav.scrollTop -= 20;
+  else if (bounds && event.clientY > bounds.bottom - 32) nav.scrollTop += 20;
+}
+function applyDocumentToolChanges(payload) {
+  const ok = payload.relPath === activeMarkdownRelPath.value && getActiveMarkdownEditorApi()?.applyChanges(payload.markdown, payload.changes, payload.cursor);
+  showToast(ok ? localeText('修改已应用，可按 Ctrl+Z 撤销', 'Changes applied. Ctrl+Z to undo.') : localeText('文档已改变，请重新操作', 'Document changed. Please try again.'));
+  return ok;
+}
+async function locateDocumentToolSource(from) {
+  closeSettingsWindow();
+  await nextTick();
+  focusMarkdownPosition(from);
+}
+async function applyReviewedDocumentChanges(payload) {
+  if (applyDocumentToolChanges(payload)) await locateDocumentToolSource(payload.cursor);
+}
+function dropOutlineDrag(event, heading) {
+  event.preventDefault();
+  const drag = outlineDrag.value, drop = outlineDrop.value;
+  if (drag && drop?.from === heading.from && drag.markdown === documentMarkdown.value) {
+    const result = moveDocumentSection(drag.markdown, editorHeadingOutline.value, drag.from, heading.from, drop.side);
+    if (result) applyDocumentToolChanges({ ...result, markdown: drag.markdown, relPath: drag.relPath });
+  }
+  clearOutlineDrag();
+}
+function moveOutlineWithKeyboard(heading, direction) {
+  const peers = editorHeadingOutline.value.filter(h => h.level === heading.level), i = peers.findIndex(h => h.from === heading.from), target = peers[i + direction];
+  if (!target) return;
+  const markdown = documentMarkdown.value, result = moveDocumentSection(markdown, editorHeadingOutline.value, heading.from, target.from, direction < 0 ? 'before' : 'after');
+  if (result) applyDocumentToolChanges({ ...result, markdown, relPath: activeMarkdownRelPath.value });
+}
 
 const buildOutlineTree = (outlineInput = [], collapsedIds = new Set()) => {
   const roots = [];
@@ -3396,16 +3595,51 @@ const saveStatusChipClass = computed(() =>
       : (isDark.value ? "bg-slate-800 text-slate-200 border border-slate-700" : "bg-gray-100 text-gray-700 border border-gray-200")
 );
 
+const documentConflict = ref(null), resolvingDocumentConflict = ref(false);
+const documentConflictStale = computed(() => documentConflict.value && (documentConflict.value.workspaceRoot !== storageRootPath.value || editorWorkspace.findDocument(documentConflict.value.relPath)?.content !== documentConflict.value.local));
+async function reviewDocumentConflict(doc) {
+  try {
+    clearScheduledMarkdownSave(doc.relPath);
+    const result = await desktopDataBridge.readWorkspaceFile({ relPath: doc.relPath });
+    if (!result?.ok) throw new Error(result?.error || 'Cannot read document');
+    documentConflict.value = { relPath: doc.relPath, workspaceRoot: storageRootPath.value, local: doc.content, disk: String(result.content || '').replace(/\r\n?/g, '\n') };
+  } catch (error) { showToast(String(error.message || error)); }
+}
+async function resolveDocumentConflict(choice) {
+  const snapshot = documentConflict.value;
+  if (!snapshot || documentConflictStale.value || resolvingDocumentConflict.value) return;
+  const doc = editorWorkspace.findDocument(snapshot.relPath); resolvingDocumentConflict.value = true;
+  try {
+    clearScheduledMarkdownSave(doc.relPath);
+    if (choice === 'disk') {
+      // Re-read because the other window can save while this review is open.
+      const result = await desktopDataBridge.readWorkspaceFile({ relPath: doc.relPath });
+      if (!result?.ok) throw new Error(result?.error || 'Cannot read document');
+      markDocumentSaved(doc.relPath, result.content); doc.content = String(result.content || '').replace(/\r\n?/g, '\n');
+      doc.externalContent = null; doc.lastSaveError = ''; doc.saveStatus = 'saved'; doc.lastSavedAt = Date.now();
+      documentConflict.value = null;
+    } else {
+      // The backend still checks this reviewed disk revision before writing.
+      markDocumentSaved(doc.relPath, snapshot.disk);
+      if (await saveMarkdown(doc.relPath, snapshot.local, { force: true })) documentConflict.value = null;
+      else await reviewDocumentConflict(doc);
+    }
+  } catch (error) { showToast(String(error.message || error)); }
+  finally { resolvingDocumentConflict.value = false; }
+}
 const handleManualSaveCurrentMarkdown = async () => {
   if (!activeMarkdownRelPath.value) {
-    showToast("当前没有可保存的 Markdown 文件");
+    showToast(localeText('当前没有可保存的 Markdown 文件', 'No Markdown file is open'));
     return;
   }
+  const doc = editorWorkspace.activeDocument.value;
+  if (doc.externalContent != null) { await reviewDocumentConflict(doc); return; }
   const saved = await saveMarkdown();
   if (saved) {
-    showToast("Markdown 已保存");
+    showToast(localeText('Markdown 已保存', 'Markdown saved'));
     return;
   }
+  if (doc.externalContent != null) { await reviewDocumentConflict(doc); return; }
   if (saveStatus.value !== "error") {
     showToast("无需保存，内容已是最新");
   }
@@ -3557,7 +3791,7 @@ if (typeof window !== "undefined") {
       });
       themeAccentSaturation.value = clamp(Number(parsedThemeAccentThemePrefs?.saturation) || 100, 65, 145);
     } else {
-      applyThemeAccentRgb({ r: 155, g: 109, b: 72 });
+      applyThemeAccentRgb({ r: 82, g: 104, b: 173 });
     }
     const rawThemePrefs = localStorage.getItem(THEME_PREFS_STORAGE_KEY) || localStorage.getItem(LEGACY_THEME_PREFS_STORAGE_KEY);
     if (rawThemePrefs) {
@@ -3582,6 +3816,7 @@ if (typeof window !== "undefined") {
     gestureNavigationEnabled.value = localStorage.getItem(GESTURE_NAV_STORAGE_KEY) === "1";
     collapseHeaderInView.value = localStorage.getItem(VIEW_HEADER_COLLAPSE_STORAGE_KEY) === "1";
     collapseStepsSidebarInView.value = localStorage.getItem(VIEW_STEPS_SIDEBAR_COLLAPSE_STORAGE_KEY) === "1";
+    showBacklinks.value = localStorage.getItem(SHOW_BACKLINKS_STORAGE_KEY) !== "0";
     appLanguage.value = normalizeAppLanguage(
       localStorage.getItem(APP_LANGUAGE_STORAGE_KEY)
       || (typeof navigator !== "undefined" ? navigator.language : "")
@@ -3606,13 +3841,14 @@ if (typeof window !== "undefined") {
     const rawStorageSortMode = String(localStorage.getItem(STORAGE_SORT_MODE_STORAGE_KEY) || "").trim();
     storageSortMode.value = normalizeStorageSortMode(rawStorageSortMode);
     pendingEditorTabsRestoreSnapshot = String(
-      localStorage.getItem(EDITOR_TABS_STORAGE_KEY) || localStorage.getItem(LEGACY_EDITOR_TABS_STORAGE_KEY) || ""
+      localStorage.getItem(EDITOR_TABS_STORAGE_KEY) || (!editorWindowKey ? localStorage.getItem(LEGACY_EDITOR_TABS_STORAGE_KEY) : "") || ""
     );
     bootstrappingEditorTabs = Boolean(pendingEditorTabsRestoreSnapshot);
   } catch {
     gestureNavigationEnabled.value = false;
     collapseHeaderInView.value = false;
     collapseStepsSidebarInView.value = false;
+    showBacklinks.value = true;
     appLanguage.value = "zh-CN";
     storageTree.value = null;
     storageFolderExpandedMap.value = { [STORAGE_ROOT_ID]: true };
@@ -3628,9 +3864,9 @@ if (typeof window !== "undefined") {
 applyThemePreference();
 
 watch([themeAccentEnabled, themeAccentRed, themeAccentGreen, themeAccentBlue, themeAccentSaturation], () => {
-  const nextRed = clampByte(themeAccentRed.value, 155);
-  const nextGreen = clampByte(themeAccentGreen.value, 109);
-  const nextBlue = clampByte(themeAccentBlue.value, 72);
+  const nextRed = clampByte(themeAccentRed.value, 82);
+  const nextGreen = clampByte(themeAccentGreen.value, 104);
+  const nextBlue = clampByte(themeAccentBlue.value, 173);
   const nextSaturation = clamp(Number(themeAccentSaturation.value) || 100, 65, 145);
   if (themeAccentRed.value !== nextRed) {
     themeAccentRed.value = nextRed;
@@ -3764,7 +4000,7 @@ const restoreEditorTabs = async (savedTabsJsonInput = "") => {
     savedTabsJsonInput
     || pendingEditorTabsRestoreSnapshot
     || localStorage.getItem(EDITOR_TABS_STORAGE_KEY)
-    || localStorage.getItem(LEGACY_EDITOR_TABS_STORAGE_KEY)
+    || (!editorWindowKey ? localStorage.getItem(LEGACY_EDITOR_TABS_STORAGE_KEY) : "")
     || ""
   );
 
@@ -3777,6 +4013,20 @@ const restoreEditorTabs = async (savedTabsJsonInput = "") => {
       loadedPayload = JSON.parse(savedTabsJson);
     } catch {
       // ignore
+    }
+    if (loadedPayload?.workspace) {
+      restoringEditorTabs = true;
+      try {
+        const restored = await editorWorkspace.restore(loadedPayload.workspace, async path => {
+          try {
+            const result = await desktopDataBridge.readWorkspaceFile({ relPath: path });
+            if (!result?.ok || isMarkdownFileTooLarge(result.size)) return null;
+            const doc = editorWorkspace.createDocument(path, String(result.content || '').replace(/\r\n?/g, '\n'));
+            markDocumentSaved(path, doc.content); doc.saveStatus = 'saved'; return doc;
+          } catch { return null; }
+        }, tab => tab?.kind === 'new' || tab?.kind === 'graph' || Boolean(findStorageNodeByRelPath(storageTree.value, tab?.relPath)?.node));
+        if (restored) return;
+      } finally { restoringEditorTabs = false; }
     }
     const loadedTabs = Array.isArray(loadedPayload)
       ? loadedPayload
@@ -3868,13 +4118,14 @@ const restoreEditorTabs = async (savedTabsJsonInput = "") => {
 
 const buildEditorTabsStoragePayload = () => {
   const tabs = editorTabs.value.map((tab) => (
-    tab.kind === "graph"
-      ? { kind: "graph", id: tab.id }
+    tab.kind !== "file"
+      ? { kind: tab.kind, id: tab.id }
       : { kind: "file", relPath: tab.relPath, id: tab.id }
   ));
   const activeTab = editorTabs.value.find((tab) => tab.id === activeEditorTabId.value) || null;
   return {
     tabs,
+    workspace: editorWorkspace.snapshot(),
     activeTabId: String(activeEditorTabId.value || ""),
     activeTabRelPath: String(activeTab?.kind === "file" ? activeTab?.relPath || "" : "")
   };
@@ -4525,6 +4776,7 @@ const dedupeEditorTabs = (tabs = []) => {
 };
 
 const buildEditorTab = (tabInput = {}) => {
+  if (tabInput.kind === 'new') return { id: String(tabInput.id || ''), kind: 'new' };
   const kind = tabInput.kind === "graph" ? "graph" : "file";
   if (kind === "graph") {
     return {
@@ -4545,7 +4797,7 @@ const ensureEditorTabs = (tabs = []) =>
   dedupeEditorTabs(
     (Array.isArray(tabs) ? tabs : [])
       .map((tab) => buildEditorTab(tab))
-      .filter((tab) => (tab.kind === "graph" ? true : Boolean(tab.relPath)))
+      .filter((tab) => (tab.kind !== "file" ? true : Boolean(tab.relPath)))
   );
 
 const ensureEditorFileTab = (relPathInput = "") => {
@@ -4574,6 +4826,7 @@ const ensureWorkspaceGraphTab = () => {
 };
 
 const resolveEditorTabDisplayKind = (tab) => {
+  if (tab?.kind === 'new') return 'file';
   if (tab?.kind === "graph") {
     return "graph";
   }
@@ -4584,6 +4837,7 @@ const resolveEditorTabDisplayKind = (tab) => {
 };
 
 const resolveEditorTabLabel = (tab) => {
+  if (tab?.kind === 'new') return localeText('新标签页', 'New tab');
   if (tab?.kind === "graph") {
     return "Graph";
   }
@@ -4668,7 +4922,7 @@ const pickNeighborFileTab = (tabs = [], preferredIndex = 0) => {
 const pruneMissingEditorTabs = () => {
   const nextTabs = ensureEditorTabs(
     editorTabs.value.filter((tab) =>
-      tab.kind === "graph" || Boolean(findStorageNodeByRelPath(storageTree.value, tab.relPath))
+      tab.kind !== "file" || Boolean(findStorageNodeByRelPath(storageTree.value, tab.relPath))
     )
   );
   editorTabs.value = nextTabs;
@@ -4689,9 +4943,21 @@ const dropEditorTabsForNode = (nodeRelPathInput = "", nodeType = "file") => {
   }
   editorTabs.value = ensureEditorTabs(
     editorTabs.value.filter((tab) =>
-      tab.kind === "graph" || !isRelPathAffectedByNode(tab.relPath, nodeRelPath, nodeType)
+      tab.kind !== "file" || !isRelPathAffectedByNode(tab.relPath, nodeRelPath, nodeType)
     )
   );
+  for (const pane of editorPanes.value) {
+    if (pane.id === activeEditorPaneId.value) continue;
+    pane.tabs = pane.tabs.filter(tab => tab.kind !== 'file' || !isRelPathAffectedByNode(tab.relPath, nodeRelPath, nodeType));
+    if (!pane.tabs.some(tab => tab.id === pane.activeTabId)) { pane.activeTabId = ''; pane.loadVersion++; }
+  }
+  for (const doc of editorWorkspace.documents) {
+    if (isRelPathAffectedByNode(doc.relPath, nodeRelPath, nodeType)) {
+      clearScheduledMarkdownSave(doc.relPath);
+      // Preserve a readable draft after removal, with no further disk writes.
+      doc.relPath = ''; doc.saveStatus = 'idle';
+    }
+  }
 };
 
 const remapEditorTabsForNode = (previousRelPathInput = "", nextRelPathInput = "", nodeType = "file") => {
@@ -4701,6 +4967,23 @@ const remapEditorTabsForNode = (previousRelPathInput = "", nextRelPathInput = ""
     return;
   }
 
+  for (const pane of editorPanes.value) {
+    if (pane.id === activeEditorPaneId.value) continue;
+    pane.tabs = pane.tabs.map(tab => {
+      if (tab.kind !== 'file') return tab;
+      const path = mapRelPathThroughNodeChange(tab.relPath, previousRelPath, nextRelPath, nodeType);
+      const mapped = buildEditorTab({ kind: 'file', relPath: path });
+      if (pane.activeTabId === tab.id) pane.activeTabId = mapped.id;
+      return mapped;
+    });
+  }
+  for (const doc of editorWorkspace.documents) {
+    const path = mapRelPathThroughNodeChange(doc.relPath, previousRelPath, nextRelPath, nodeType);
+    if (path !== doc.relPath) {
+      clearScheduledMarkdownSave(doc.relPath);
+      doc.relPath = path; markDocumentSaved(path, doc.content);
+    }
+  }
   const activeTab = editorTabs.value.find((tab) => tab.id === activeEditorTabId.value) || null;
   const nextTabs = editorTabs.value.map((tab) => {
     if (tab.kind !== "file" || !isRelPathAffectedByNode(tab.relPath, previousRelPath, nodeType)) {
@@ -4746,11 +5029,15 @@ const loadMarkdownFileInEditor = async (relPathInput, { showSuccessToast = false
   if (!relPath) {
     return false;
   }
+  const pane = editorWorkspace.activePane.value;
   const loaded = await loadMarkdownFile(relPath, showSuccessToast);
   if (!loaded) {
     return false;
   }
-  activeEditorTabId.value = ensureEditorFileTab(relPath);
+  pane.tabs = pane.tabs.filter(t => !(t.kind === 'new' && t.id === pane.activeTabId));
+  const tab = buildEditorTab({ kind: 'file', relPath });
+  if (!pane.tabs.some(t => t.id === tab.id)) pane.tabs.push(tab);
+  pane.activeTabId = tab.id;
   return true;
 };
 
@@ -4760,7 +5047,9 @@ const switchEditorTab = async (tabIdInput = "") => {
   if (!targetTab) {
     return;
   }
+  if (targetTab.kind === 'new') { editorWorkspace.activePane.value.loadVersion++; editorWorkspace.activePane.value.document = editorWorkspace.createDocument(); activeEditorTabId.value = targetTab.id; return; }
   if (targetTab.kind === "graph") {
+    editorWorkspace.activePane.value.loadVersion++;
     activeEditorTabId.value = ensureWorkspaceGraphTab();
     scheduleWikiLinkIndexRebuild();
     persistStorageState();
@@ -4772,67 +5061,30 @@ const switchEditorTab = async (tabIdInput = "") => {
   persistStorageState();
 };
 
-const closeEditorTab = async (tabIdInput = "") => {
-  const tabId = String(tabIdInput || "").trim();
-  const index = editorTabs.value.findIndex((tab) => tab.id === tabId);
-  if (index < 0) {
-    return;
+const closeEditorTab = async (tabIdInput = '') => {
+  const pane = editorWorkspace.activePane.value;
+  const tabId = String(tabIdInput), index = pane.tabs.findIndex(tab => tab.id === tabId);
+  if (index < 0) return;
+  const tab = pane.tabs[index];
+  if (tab.kind === 'file') {
+    await flushPendingMarkdownSave(tab.relPath);
+    const doc = editorWorkspace.findDocument(tab.relPath);
+    if (doc && isMarkdownDirty(tab.relPath, doc.content)) return;
+    if (!editorPanes.value.includes(pane) || !pane.tabs.some(t => t.id === tabId)) return;
   }
-
-  const tab = editorTabs.value[index];
-  const remainingTabs = ensureEditorTabs(editorTabs.value.filter((item) => item.id !== tabId));
-  const graphWasActive = isWorkspaceGraphTabActive.value;
-  const closedLoadedFile = tab.kind === "file"
-    && normalizeRelPath(tab.relPath) === normalizeRelPath(activeMarkdownRelPath.value);
-
-  editorTabs.value = remainingTabs;
-
-  if (tab.kind === "graph") {
-    if (activeEditorTabId.value === tabId) {
-      const currentRelPath = normalizeRelPath(activeMarkdownRelPath.value);
-      if (currentRelPath) {
-        activeEditorTabId.value = ensureEditorFileTab(currentRelPath);
-      } else if (remainingTabs[0]?.relPath) {
-        await openEditorFileTabByRelPath(remainingTabs[0].relPath, {
-          showMissingToast: false
-        });
-      } else {
-        activeEditorTabId.value = remainingTabs[0]?.id || "";
-      }
-    }
-    return;
+  pane.tabs = pane.tabs.filter(item => item.id !== tabId);
+  if (pane.activeTabId !== tabId) return;
+  pane.loadVersion++;
+  const next = pane.tabs[Math.min(index, pane.tabs.length - 1)];
+  pane.activeTabId = next?.id || '';
+  if (!next) { if (editorPanes.value.length > 1) editorWorkspace.close(pane.id); else newEditorTab(pane.id); return; }
+  if (next.kind === 'new') { pane.document = editorWorkspace.createDocument(); return; }
+  if (next.kind === 'graph' || isImageFileName(basenameOfRelPath(next.relPath))) return;
+  const loaded = await loadMarkdownFile(next.relPath, false, pane);
+  if (!loaded && pane.activeTabId === next.id) {
+    pane.activeTabId = '';
+    pane.document = editorWorkspace.createDocument();
   }
-
-  if (!closedLoadedFile) {
-    if (activeEditorTabId.value === tabId) {
-      const nextFileTab = pickNeighborFileTab(remainingTabs, index);
-      if (nextFileTab?.relPath) {
-        await openEditorFileTabByRelPath(nextFileTab.relPath, {
-          showMissingToast: false
-        });
-      } else {
-        activeEditorTabId.value = remainingTabs.find((item) => item.kind === "graph")?.id || "";
-      }
-    }
-    return;
-  }
-
-  const nextFileTab = pickNeighborFileTab(remainingTabs, index);
-  if (nextFileTab?.relPath) {
-    await openEditorFileTabByRelPath(nextFileTab.relPath, {
-      showMissingToast: false
-    });
-    if (graphWasActive && remainingTabs.some((item) => item.kind === "graph")) {
-      activeEditorTabId.value = EDITOR_GRAPH_TAB_ID;
-    }
-    return;
-  }
-
-  await persistActiveMarkdownBeforeSwitch();
-  resetBlankEditorState();
-  activeEditorTabId.value = graphWasActive && remainingTabs.some((item) => item.kind === "graph")
-    ? EDITOR_GRAPH_TAB_ID
-    : "";
 };
 
 const createWikiLinkFileByRelPath = async (relPathInput = "") => {
@@ -4972,8 +5224,12 @@ const persistStorageState = () => {
   }
 };
 
-const handleWindowBeforeUnload = () => {
+const handleWindowBeforeUnload = event => {
   persistStorageState();
+  if (isDesktopWindowControls && editorWorkspace.documents.some(doc => doc.relPath && isMarkdownDirty(doc.relPath, doc.content))) {
+    event.preventDefault(); event.returnValue = false;
+    void handleWindowClose();
+  } else void flushAllMarkdownSaves();
 };
 
 const ensureSelectedStorageNodeValid = () => {
@@ -5267,6 +5523,7 @@ const moveStorageNodeToFolder = async (nodeIdInput = "", targetFolderIdInput = "
         clearScheduledMarkdownSave();
         await writeActiveMarkdownNow(activeMarkdownRelPath.value);
       }
+      await flushAllMarkdownSaves();
       const result = await moveWorkspaceNode({
         relPath: previousRelPath,
         targetParentRelPath: targetFolderRelPath
@@ -5352,9 +5609,11 @@ const insertImportedImagesIntoEditor = async (filesInput, { clientX = null, clie
     showToast("请先打开一个 Markdown 文件再插入图片");
     return;
   }
+  const pane = editorWorkspace.activePane.value, doc = pane.document, editor = getActiveMarkdownEditorApi();
+  const original = doc.content, originalPath = doc.relPath, selection = { ...pane.selection };
   try {
     const { imported, failed } = await importImageFilesToWorkspace(files, {
-      parentRelPath: dirnameOfRelPath(activeMarkdownRelPath.value),
+      parentRelPath: dirnameOfRelPath(originalPath),
       preferredNodeId: String(selectedStorageNodeId.value || "")
     });
     if (!imported.length) {
@@ -5363,7 +5622,7 @@ const insertImportedImagesIntoEditor = async (filesInput, { clientX = null, clie
     }
     const markdown = imported
       .map((item) => {
-        const relTarget = relativeRelPathFromFile(activeMarkdownRelPath.value, item.relPath);
+        const relTarget = relativeRelPathFromFile(originalPath, item.relPath);
         const src = relTarget || item.fileUrl || item.relPath;
         return serializeImageLine({
           alt: imageAltTextForRelPath(item.relPath),
@@ -5371,8 +5630,11 @@ const insertImportedImagesIntoEditor = async (filesInput, { clientX = null, clie
         });
       })
       .join("\n");
-    insertMarkdownIntoEditorAtPoint(markdown, clientX, clientY);
-    activeEditorTabId.value = ensureEditorFileTab(activeMarkdownRelPath.value);
+    if (!editorPanes.value.includes(pane) || pane.document !== doc || doc.content !== original || doc.relPath !== originalPath) {
+      showToast(localeText('图片已保存到工作区；文档已变化，请重新插入。', 'Images saved to the workspace; the document changed. Insert them again.')); return;
+    }
+    if (clientX != null && clientY != null) editor?.insertMarkdownAtPoint?.(markdown, clientX, clientY);
+    else editor?.applyChanges?.(original, [{ from: Math.min(selection.anchor, selection.head), to: Math.max(selection.anchor, selection.head), insert: markdown }], Math.min(selection.anchor, selection.head) + markdown.length);
     showToast(
       failed.length
         ? `已插入 ${imported.length} 张图片，${failed.length} 张失败`
@@ -5703,7 +5965,8 @@ const createStorageNodeAt = (folderId, node) => {
   return true;
 };
 
-const createStorageFile = async () => {
+const createStorageFile = async ({ targetPaneId = activeEditorPaneId.value } = {}) => {
+  const targetPane = editorPanes.value.find(p => p.id === targetPaneId);
   const name = isDesktopStorage ? "untitled.md" : (() => {
     const rawName = askStorageName("请输入文件名", "未命名.md");
     if (!rawName) {
@@ -5726,10 +5989,11 @@ const createStorageFile = async () => {
       }
       const nextRelPath = String(result.relPath || "");
       selectedStorageNodeId.value = nextRelPath || selectedStorageNodeId.value;
-      await loadDesktopStorageTree({
-        preferredNodeId: nextRelPath,
-        preferredMarkdownRelPath: String(result.name || "").toLowerCase().endsWith(".md") ? nextRelPath : ""
-      });
+      await refreshDesktopStorageTreeSnapshot({ preferredNodeId: nextRelPath });
+      if (targetPane && editorPanes.value.includes(targetPane) && await loadMarkdownFile(nextRelPath, false, targetPane)) {
+        targetPane.tabs = targetPane.tabs.filter(t => !(t.kind === 'new' && t.id === targetPane.activeTabId));
+        const tab = buildEditorTab({ kind: 'file', relPath: nextRelPath }); targetPane.tabs.push(tab); targetPane.activeTabId = tab.id;
+      }
       persistStorageState();
       showToast(`已创建文件: ${result.name || name}`);
       return;
@@ -6245,6 +6509,7 @@ const renameStorageNode = async (nodeId, nextName) => {
         clearScheduledMarkdownSave();
         await writeActiveMarkdownNow(activeMarkdownRelPath.value);
       }
+      await flushAllMarkdownSaves();
       const result = await desktopDataBridge.renameWorkspaceNode({
         relPath: previousRelPath,
         name: trimmedName
@@ -6328,6 +6593,7 @@ const deleteStorageNode = async (nodeId) => {
 
   if (isDesktopStorage && desktopDataBridge?.deleteWorkspaceNode) {
     try {
+      await flushAllMarkdownSaves();
       const result = await desktopDataBridge.deleteWorkspaceNode({
         relPath: targetRelPath
       });
@@ -6423,6 +6689,7 @@ const getMarkdownForRelPath = (relPathInput = "") => {
     return "";
   }
   if (relPath === normalizeRelPath(activeMarkdownRelPath.value)) {
+    editorWorkspace.activePane.value.loadVersion++;
     return String(documentMarkdown.value || "");
   }
   return String(wikiLinkIndexState.value?.contentsByPath?.[relPath] || "");
@@ -6559,6 +6826,7 @@ const jumpWithinCurrentDocument = async ({ rawPos = null, anchor = "" } = {}) =>
 };
 
 const openMarkdownFileByRelPath = async (relPathInput, { anchor = "", rawPos = null, showMissingToast = true } = {}) => {
+  const originPaneId = activeEditorPaneId.value;
   const relPath = normalizeRelPath(relPathInput);
   if (!relPath) {
     return false;
@@ -6595,6 +6863,7 @@ const openMarkdownFileByRelPath = async (relPathInput, { anchor = "", rawPos = n
   if (relPath !== normalizeRelPath(activeMarkdownRelPath.value)) {
     await selectStorageNode(String(matched.node.id || ""));
   }
+  if (activeEditorPaneId.value !== originPaneId || activeMarkdownRelPath.value !== relPath) return false;
   return jumpWithinCurrentDocument({ rawPos, anchor });
 };
 
@@ -6932,6 +7201,10 @@ const pickStorageRootDir = async () => {
     return;
   }
   try {
+    await flushAllMarkdownSaves();
+    if (editorWorkspace.documents.some(doc => doc.relPath && isMarkdownDirty(doc.relPath, doc.content))) {
+      showToast(localeText('有文档尚未保存成功，请重试保存后切换工作区。', 'Some documents could not be saved. Retry saving before switching workspace.')); return;
+    }
     const result = await desktopDataBridge.pickWorkspaceRoot();
     if (result?.canceled) {
       return;
@@ -6939,6 +7212,7 @@ const pickStorageRootDir = async () => {
     if (!result?.ok) {
       throw new Error(String(result?.error || "pick_workspace_root_failed"));
     }
+    editorWorkspace.reset();
     await loadDesktopStorageTree();
     showToast(`已切换目录: ${String(result.rootPath || storageRootPath.value || "")}`);
   } catch (error) {
@@ -7007,9 +7281,9 @@ const copyPreviewCodeBlock = async (buttonElInput) => {
   }
   try {
     await writeDesktopClipboard(codeText);
-    showToast("代码已复制");
+    showToast(localeText('复制成功', 'Copied'));
   } catch {
-    showToast("复制失败");
+    showToast(localeText('复制失败', 'Copy failed'));
   }
 };
 
@@ -7451,65 +7725,6 @@ const onDesktopTabDrop = (targetSid) => {
   desktopSessions.value = arr;
 };
 
-const onEditorTabDragStart = (tabId) => {
-  draggedEditorTabId.value = String(tabId || "");
-  draggedEditorTabDropId.value = "";
-  draggedEditorTabDropSide.value = "";
-};
-
-const onEditorTabDragOver = (event, tabId) => {
-  const sourceTabId = String(draggedEditorTabId.value || "");
-  const targetTabId = String(tabId || "");
-  if (!sourceTabId || !targetTabId) {
-    return;
-  }
-  event.preventDefault();
-  const currentTarget = event?.currentTarget;
-  let dropSide = "after";
-  if (currentTarget instanceof Element) {
-    const rect = currentTarget.getBoundingClientRect();
-    dropSide = event.clientX < (rect.left + rect.width / 2) ? "before" : "after";
-  }
-  draggedEditorTabDropId.value = targetTabId;
-  draggedEditorTabDropSide.value = dropSide;
-  if (event?.dataTransfer) {
-    event.dataTransfer.dropEffect = "move";
-  }
-};
-
-const onEditorTabDrop = (event, targetTabId) => {
-  event.preventDefault();
-  const sourceTabId = String(draggedEditorTabId.value || "");
-  const targetId = String(targetTabId || "");
-  const dropSide = draggedEditorTabDropSide.value === "before" ? "before" : "after";
-  draggedEditorTabId.value = "";
-  draggedEditorTabDropId.value = "";
-  draggedEditorTabDropSide.value = "";
-  if (!sourceTabId || !targetId || sourceTabId === targetId) {
-    return;
-  }
-  const arr = [...editorTabs.value];
-  const from = arr.findIndex((item) => item.id === sourceTabId);
-  if (from < 0) {
-    return;
-  }
-  const [moved] = arr.splice(from, 1);
-  const targetIndex = arr.findIndex((item) => item.id === targetId);
-  if (targetIndex < 0) {
-    return;
-  }
-  const insertIndex = dropSide === "before" ? targetIndex : targetIndex + 1;
-  arr.splice(insertIndex, 0, moved);
-  editorTabs.value = arr;
-  persistStorageState();
-};
-
-const onEditorTabDragEnd = () => {
-  draggedEditorTabId.value = "";
-  draggedEditorTabDropId.value = "";
-  draggedEditorTabDropSide.value = "";
-};
-
 const onStorageNodeDragStart = (event, nodeId) => {
   const targetId = String(nodeId || "").trim();
   if (!targetId || targetId === STORAGE_ROOT_ID) {
@@ -7760,6 +7975,9 @@ const onEditorImageDrop = async (event) => {
 };
 
 const onEditorImagePaste = async (event) => {
+  // Spreadsheet clipboards can also contain a bitmap of the same table.
+  // Let the editor's table paste workflow consume the structured content.
+  if (/<table\b/i.test(event?.clipboardData?.getData('text/html') || '') || event?.clipboardData?.getData('text/plain')?.includes('\t')) return;
   const files = extractImageFilesFromDataTransfer(event?.clipboardData);
   if (!files.length) {
     return;
@@ -8157,9 +8375,14 @@ const handleWindowToggleMaximize = async () => {
   toggleTerminalMaximize();
 };
 
-const handleWindowClose = () => {
+const handleWindowClose = async () => {
   if (isDesktopWindowControls && desktopWindowBridge?.close) {
-    void desktopWindowBridge.close();
+    await flushAllMarkdownSaves();
+    if (editorWorkspace.documents.some(doc => doc.relPath && isMarkdownDirty(doc.relPath, doc.content))) {
+      showToast(localeText('有文档尚未保存成功，请重试后关闭。', 'Some documents could not be saved. Retry before closing.')); return;
+    }
+    persistStorageState();
+    await desktopWindowBridge.close();
     return;
   }
   closeTerminal();
@@ -8372,6 +8595,7 @@ const buildPaneTerminal = async (pane) => {
           convertEol: false,
           rightClickSelectsWord: true,
           allowTransparency: false,
+          minimumContrastRatio: TERMINAL_MINIMUM_CONTRAST,
           theme: resolvedXtermTheme.value
         });
         const fit = new FitAddon();
@@ -8631,6 +8855,17 @@ watch(collapseStepsSidebarInView, (enabled) => {
   }
 });
 
+watch(showBacklinks, (enabled) => {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    localStorage.setItem(SHOW_BACKLINKS_STORAGE_KEY, enabled ? "1" : "0");
+  } catch {
+    // Keep the current session preference if storage is unavailable.
+  }
+});
+
 watch(appLanguage, (nextLanguage) => {
   const normalized = normalizeAppLanguage(nextLanguage);
   if (normalized !== appLanguage.value) {
@@ -8664,6 +8899,10 @@ watch(selectedStorageNodeId, () => {
   ensureSelectedStorageNodeValid();
   persistStorageState();
 });
+
+watch([editorSplitTree, () => editorPanes.value.map(p => [p.id, p.activeTabId, p.tabs, p.document.relPath]), activeEditorPaneId], () => {
+  if (!bootstrappingEditorTabs && !restoringEditorTabs) persistStorageState();
+}, { deep: true });
 
 watch(editorTabs, () => {
   if (restoringEditorTabs) {
@@ -8839,138 +9078,13 @@ const handleWorkspaceFooterEditorSetting = async (commandIdInput = "") => {
   await handleEditorContextSettingCommand(commandIdInput);
 };
 
-const buildPdfExportCss = () => {
-  if (typeof window === "undefined") {
-    return "";
-  }
-  const root = document.getElementById("app") || document.documentElement;
-  const styles = window.getComputedStyle(root);
-  const readVar = (name, fallback = "") => String(styles.getPropertyValue(name) || fallback).trim() || fallback;
-  return `
-    :root {
-      color-scheme: ${currentThemeMode.value};
-      --pdf-bg: ${readVar("--yc-bg-panel", "#ffffff")};
-      --pdf-text: ${readVar("--yc-text-secondary", "#334155")};
-      --pdf-heading: ${readVar("--yc-heading-color", readVar("--yc-text-primary", "#0f172a"))};
-      --pdf-link: ${readVar("--yc-link", "#46617f")};
-      --pdf-link-decoration: ${readVar("--yc-link-decoration", "rgba(70, 97, 127, 0.46)")};
-      --pdf-code-bg: ${readVar("--yc-preview-code-inline-bg", "#f3f6fa")};
-      --pdf-code-color: ${readVar("--yc-preview-code-inline-color", "#0f172a")};
-      --pdf-table-wrap-border: ${readVar("--yc-preview-table-wrap-border", "#dbe4ec")};
-      --pdf-table-wrap-bg: ${readVar("--yc-preview-table-wrap-bg", "#ffffff")};
-      --pdf-table-cell-border: ${readVar("--yc-preview-table-cell-border", "#dbe4ec")};
-      --pdf-table-head-bg: ${readVar("--yc-preview-table-head-bg", "#f3f6fa")};
-      --pdf-table-head-color: ${readVar("--yc-preview-table-head-color", "#0f172a")};
-      --pdf-blockquote-border: ${readVar("--yc-blockquote-border", readVar("--yc-blockquote-accent", "#94a3b8"))};
-      --pdf-blockquote-color: ${readVar("--yc-blockquote-color", "#334155")};
-      --pdf-mark-bg: ${readVar("--yc-mark-bg", "rgba(255, 221, 51, 0.78)")};
-      --pdf-mark-shadow: ${readVar("--yc-mark-shadow", "rgba(234, 179, 8, 0.42)")};
-      --pdf-annotation: ${readVar("--yc-annotation-color", readVar("--yc-link", "#46617f"))};
-      --pdf-annotation-bg: ${readVar("--yc-annotation-bg", "rgba(70, 97, 127, 0.1)")};
-      --pdf-wikilink: ${readVar("--yc-wikilink-color", readVar("--yc-link", "#46617f"))};
-      --pdf-wikilink-decoration: ${readVar("--yc-wikilink-decoration", readVar("--yc-link-decoration", "rgba(70, 97, 127, 0.46)"))};
-    }
-    body {
-      background: var(--pdf-bg);
-      color: var(--pdf-text);
-      font-family: ${readVar("--yc-font-body", "\"PingFang SC\", \"Microsoft YaHei\", sans-serif")};
-      font-size: ${readVar("--yc-preview-font-size", "14px")};
-      line-height: ${readVar("--yc-preview-line-height", "1.8")};
-      padding: 32px 40px 40px;
-    }
-    .markdown-render { color: var(--pdf-text); }
-    .markdown-render h1, .markdown-render h2, .markdown-render h3, .markdown-render h4, .markdown-render h5, .markdown-render h6 {
-      color: var(--pdf-heading);
-      font-family: ${readVar("--yc-font-heading", "\"PingFang SC\", \"Microsoft YaHei\", sans-serif")};
-    }
-    .markdown-render a,
-    .markdown-render .wiki-link {
-      color: var(--pdf-wikilink);
-      text-decoration: underline;
-      text-decoration-color: var(--pdf-wikilink-decoration);
-      background: transparent;
-    }
-    .markdown-render code {
-      background: var(--pdf-code-bg);
-      color: var(--pdf-code-color);
-      border-radius: ${readVar("--yc-preview-code-inline-radius", "6px")};
-      padding: ${readVar("--yc-preview-code-inline-padding", "0.1em 0.35em")};
-    }
-    .markdown-render pre {
-      overflow: hidden;
-      border-radius: ${readVar("--yc-preview-code-block-radius", "10px")};
-    }
-    .markdown-render .md-table-wrap {
-      border: 1px solid var(--pdf-table-wrap-border);
-      border-radius: 12px;
-      background: var(--pdf-table-wrap-bg);
-      overflow: hidden;
-    }
-    .markdown-render .md-table-wrap table { width: 100%; border-collapse: collapse; }
-    .markdown-render .md-table-wrap th,
-    .markdown-render .md-table-wrap td {
-      border-right: 1px solid var(--pdf-table-cell-border);
-      border-bottom: 1px solid var(--pdf-table-cell-border);
-      padding: 0.52rem 0.68rem;
-      text-align: left;
-      vertical-align: top;
-    }
-    .markdown-render .md-table-wrap th {
-      background: var(--pdf-table-head-bg);
-      color: var(--pdf-table-head-color);
-    }
-    .markdown-render blockquote {
-      border-left: 3px solid var(--pdf-blockquote-border);
-      color: var(--pdf-blockquote-color);
-      padding-left: 0.92rem;
-      margin-left: 0;
-    }
-    .markdown-render mark {
-      background: var(--pdf-mark-bg);
-      box-shadow: inset 0 0 0 1px var(--pdf-mark-shadow);
-      border-radius: 4px;
-      padding: 0 0.12em;
-    }
-    .markdown-render sup, .markdown-render sub, .markdown-render sup a, .markdown-render sub a {
-      color: var(--pdf-annotation);
-    }
-    .markdown-render sup a, .markdown-render sub a {
-      background: var(--pdf-annotation-bg);
-      text-decoration: none;
-      border-radius: 999px;
-      padding: 0 0.28em;
-    }
-    img { max-width: 100%; height: auto; break-inside: avoid; }
-    @page { margin: 16mm 14mm; }
-  `;
-};
-
-const handleExportCurrentDocumentPdf = async () => {
-  if (!canExportCurrentDocumentPdf.value || !desktopWindowBridge?.exportPdf) {
-    showToast("当前环境不支持导出 PDF");
-    return;
-  }
-  const relPath = normalizeRelPath(activeMarkdownRelPath.value);
-  if (!relPath) {
-    showToast("请先打开一个 Markdown 文件");
-    return;
-  }
-  try {
-    const result = await desktopWindowBridge.exportPdf({
-      title: stripMarkdownExtension(basenameOfRelPath(relPath) || "document"),
-      html: `<div class="markdown-render markdown-render-${currentThemeMode.value}">${renderedMarkdown.value}</div>`,
-      cssText: buildPdfExportCss()
-    });
-    if (result?.ok) {
-      showToast(`已导出 PDF: ${String(result.filePath || "")}`);
-      return;
-    }
-    if (!result?.canceled) {
-      showToast(`导出 PDF 失败: ${String(result?.error || "unknown_error")}`);
-    }
-  } catch (error) {
-    showToast(`导出 PDF 失败: ${String(error?.message || error || "unknown_error")}`);
-  }
+const exportDialogOpen = ref(false);
+const handleExportCurrentDocumentPdf = () => { exportDialogOpen.value = true; };
+const locateExportSource = async location => {
+  exportDialogOpen.value = false;
+  closeSettingsWindow();
+  await nextTick();
+  focusMarkdownPosition(location.from);
 };
 
 setContextMenuRuntimeOptions({
@@ -9125,6 +9239,15 @@ const onKeydown = (event) => {
   const tag = document.activeElement?.tagName?.toLowerCase() || "";
   const typing = tag === "input" || tag === "textarea" || document.activeElement?.isContentEditable;
 
+  if (isEditMode.value && mod && !settingsWindow.value.open && !document.activeElement?.closest?.('.xterm') && ['t', 'n', 'o', 'w'].includes(key)) {
+    event.preventDefault();
+    if (key === 't') newEditorTab();
+    if (key === 'n') void createFileFromTab();
+    if (key === 'o') void openFileFromTab();
+    if (key === 'w') void closeEditorTab(activeEditorTabId.value);
+    return;
+  }
+  if (key === 'escape') { endEditorTabDrag(); closeEditorTabMenu(); }
   if (isEditMode.value && mod && key === "s") {
     event.preventDefault();
     void handleManualSaveCurrentMarkdown();
@@ -9184,7 +9307,12 @@ const onGlobalKeyup = (event) => {
   }
 };
 
+let unsubscribeDocumentSaved;
 onMounted(() => {
+  unsubscribeDocumentSaved = desktopDataBridge?.onDocumentSaved?.(payload => {
+    if (String(payload?.workspaceRoot || '').replace(/\\/g, '/').toLowerCase() !== String(storageRootPath.value || '').replace(/\\/g, '/').toLowerCase()) return;
+    acceptExternalMarkdown(payload.relPath, payload.content);
+  });
   window.addEventListener("beforeunload", handleWindowBeforeUnload);
   window.addEventListener("keydown", onGlobalTermContextMenuKeydown, true);
   window.addEventListener("keydown", onKeydown);
@@ -9200,9 +9328,22 @@ onMounted(() => {
   window.addEventListener("resize", refreshContentProgress);
   if (isDesktopStorage) {
     const initialEditorTabsSnapshot = pendingEditorTabsRestoreSnapshot;
-    void loadDesktopStorageTree().then(() => {
-      void restoreEditorTabs(initialEditorTabsSnapshot);
-    });
+    void (async () => {
+      const context = await desktopWindowBridge?.getEditorContext?.();
+      if (editorWindowKey && context?.initialTab && !initialEditorTabsSnapshot) {
+        const tab = context.initialTab;
+        await loadDesktopStorageTree(tab.kind === 'file' ? { preferredNodeId: tab.relPath, preferredMarkdownRelPath: tab.relPath } : {});
+        if (tab.kind === 'new') { editorWorkspace.reset(); newEditorTab(); }
+        else if (tab.kind === 'graph') { editorTabs.value = [{ id: EDITOR_GRAPH_TAB_ID, kind: 'graph' }]; activeEditorTabId.value = EDITOR_GRAPH_TAB_ID; }
+        else if (isImageFileName(basenameOfRelPath(tab.relPath))) await openImagePreviewByRelPath(tab.relPath);
+        bootstrappingEditorTabs = false; persistStorageState();
+      } else {
+        await loadDesktopStorageTree(); await restoreEditorTabs(initialEditorTabsSnapshot);
+      }
+      if (!editorTabs.value.length) newEditorTab();
+    })().catch(error => showToast(String(error.message || error)));
+  } else if (!editorTabs.value.length) {
+    newEditorTab();
   }
   if (isDesktopPty.value) {
     terminalTab.value = "terminal";
@@ -9226,6 +9367,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  unsubscribeDocumentSaved?.();
   persistStorageState();
   setContextMenuRuntimeOptions({});
   setPresentationRuntimeOptions({});
@@ -9239,9 +9381,7 @@ onBeforeUnmount(() => {
     clearTimeout(wikiLinkIndexTimer);
     wikiLinkIndexTimer = null;
   }
-  if (activeMarkdownRelPath.value && !markdownHydrating.value) {
-    void flushPendingMarkdownSave(activeMarkdownRelPath.value);
-  }
+  void flushAllMarkdownSaves();
   disposeDesktopTerminal();
   disposeTerminal();
   if (terminalResizeSyncTimer) {

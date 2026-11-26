@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseMarkdownTableModel, serializeMarkdownTableModel } from "../runtime/table-model.js";
+import { parseMarkdownTableModel, serializeMarkdownTableModel, moveMarkdownTableRow } from "../runtime/table-model.js";
 
 test("parseMarkdownTableModel reads alignment, rows, and indentation", () => {
   const raw = [
@@ -44,4 +44,16 @@ test("serializeMarkdownTableModel normalizes cell content and preserves indent",
 test("parseMarkdownTableModel rejects incomplete tables", () => {
   assert.equal(parseMarkdownTableModel("| only one line |"), null);
   assert.equal(parseMarkdownTableModel("| A | B |\n| nope | nope |"), null);
+});
+
+test('row reordering includes the header and preserves every cell and column alignment', () => {
+  const original = parseMarkdownTableModel('  | **Name** | Value |\n  | :--- | ---: |\n  | Alpha | $a^2$ |\n  | Beta | `code` |');
+  const snapshot = structuredClone(original);
+  const promoted = moveMarkdownTableRow(original, 2, 0);
+  assert.deepEqual(promoted.headers, ['Beta', '`code`']);
+  assert.deepEqual(promoted.rows, [original.headers, original.rows[0]]);
+  assert.deepEqual(promoted.alignments, ['left', 'right']);
+  assert.deepEqual(parseMarkdownTableModel(serializeMarkdownTableModel(promoted)), promoted);
+  assert.deepEqual(moveMarkdownTableRow(promoted, 0, 2), original);
+  assert.deepEqual(original, snapshot);
 });

@@ -1,9 +1,13 @@
+import { installThemedSelects } from './utils/themed-selects.js';
+import './styles/themed-selects.css';
 import { createApp } from "vue";
 import App from "./App.vue";
 import "./themes/base/index.css";
 import "./styles/main.css";
 import "./styles/editor.css";
 import "./styles/document-layout.css";
+import './styles/document-tools.css';
+import './styles/settings-studio.css';
 import "./styles/typography.css";
 import "./styles/headings.css";
 import "./styles/lists.css";
@@ -30,4 +34,5 @@ if (!isDesktopRuntime) {
 
 void themeCssModules;
 
-createApp(App).mount("#app");
+const themedSelects = installThemedSelects();
+createApp(App).directive('themed-select', themedSelects.directive).mount("#app");

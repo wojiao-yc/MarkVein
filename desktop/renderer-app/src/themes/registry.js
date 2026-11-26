@@ -1,37 +1,18 @@
-const cloneXtermTheme = (theme = {}) => {
-  const nextTheme = {
-    background: String(theme.background || "#ffffff"),
-    foreground: String(theme.foreground || "#0f172a"),
-    cursor: String(theme.cursor || "#f97316")
-  };
-  if (theme.cursorAccent) {
-    nextTheme.cursorAccent = String(theme.cursorAccent);
-  }
-  if (theme.selectionBackground) {
-    nextTheme.selectionBackground = String(theme.selectionBackground);
-  }
-  if (theme.selectionInactiveBackground) {
-    nextTheme.selectionInactiveBackground = String(theme.selectionInactiveBackground);
-  }
-  if (theme.selectionForeground) {
-    nextTheme.selectionForeground = String(theme.selectionForeground);
-  }
-  return nextTheme;
-};
+import { createTerminalTheme } from '../utils/terminal-theme.js';
 
 export const DEFAULT_THEME_ID = "default-light";
 export const IMPORTED_THEME_ID_PREFIX = "imported-theme-";
 
 const DEFAULT_LIGHT_XTERM_THEME = Object.freeze({
   background: "#ffffff",
-  foreground: "#0f172a",
-  cursor: "#f97316"
+  foreground: "#202631",
+  cursor: "#5268ad"
 });
 
 const DEFAULT_DARK_XTERM_THEME = Object.freeze({
-  background: "#0f172a",
-  foreground: "#e2e8f0",
-  cursor: "#fb923c"
+  background: "#20242c",
+  foreground: "#e5e8ee",
+  cursor: "#9aadd6"
 });
 
 export const normalizeThemeMode = (modeInput = "") => (
@@ -68,6 +49,9 @@ const normalizeBuiltInThemeDefinition = (value, path = "") => {
     id,
     kind: "built-in",
     label: String(value.label || id).trim() || id,
+    labelZh: String(value.labelZh || value.label || id),
+    descriptionZh: String(value.descriptionZh || value.description || ''),
+    preview: value.preview && typeof value.preview === 'object' ? { ...value.preview } : null,
     metaLabel: String(value.metaLabel || (mode === "dark" ? "Dark" : "Light")).trim() || "Theme",
     description: String(value.description || "Built-in theme.").trim() || "Built-in theme.",
     mode,
@@ -76,7 +60,7 @@ const normalizeBuiltInThemeDefinition = (value, path = "") => {
         ? "linear-gradient(135deg, #111827 0%, #020617 100%)"
         : "linear-gradient(135deg, #ffffff 0%, #f6f7fb 100%)"
     )).trim(),
-    xtermTheme: cloneXtermTheme(value.xtermTheme || fallbackXtermTheme),
+    xtermTheme: createTerminalTheme(value.xtermTheme || fallbackXtermTheme, mode),
     order: Number.isFinite(order) ? order : Number.MAX_SAFE_INTEGER
   };
 };
@@ -134,11 +118,11 @@ export const normalizeImportedThemeDefinition = (value, fallbackMode = "light") 
     swatch: String(value.swatch || "linear-gradient(135deg, #f97316 0%, #fb7185 100%)"),
     cssText,
     importedAt,
-    xtermTheme: cloneXtermTheme(value.xtermTheme || value.xterm || (
+    xtermTheme: createTerminalTheme(value.xtermTheme || value.xterm || (
       mode === "dark"
         ? BUILT_IN_THEME_MAP.get("default-dark")?.xtermTheme || DEFAULT_DARK_XTERM_THEME
         : BUILT_IN_THEME_MAP.get(DEFAULT_THEME_ID)?.xtermTheme || DEFAULT_LIGHT_XTERM_THEME
-    ))
+    ), mode)
   };
 };
 
@@ -164,5 +148,7 @@ export const resolveThemeDefinition = (themeIdInput = DEFAULT_THEME_ID, imported
 export const resolveThemeMode = (themeIdInput = DEFAULT_THEME_ID, importedThemesInput = []) =>
   normalizeThemeMode(resolveThemeDefinition(themeIdInput, importedThemesInput)?.mode);
 
-export const resolveXtermTheme = (themeIdInput = DEFAULT_THEME_ID, importedThemesInput = []) =>
-  cloneXtermTheme(resolveThemeDefinition(themeIdInput, importedThemesInput)?.xtermTheme);
+export const resolveXtermTheme = (themeIdInput = DEFAULT_THEME_ID, importedThemesInput = []) => {
+  const theme = resolveThemeDefinition(themeIdInput, importedThemesInput);
+  return createTerminalTheme(theme?.xtermTheme, theme?.mode);
+};

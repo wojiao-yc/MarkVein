@@ -2,6 +2,7 @@ import { marked } from "marked";
 import { createBlockNode } from "../model/block-node.js";
 import { BLOCK_TYPES } from "../model/block-types.js";
 import { parseImageLine } from "./parse-image.js";
+import { splitMarkdownTableCells } from '../runtime/table-model.js';
 import { buildInlineModelForBlock } from "./parse-inline.js";
 import { parseListLine } from "./parse-list.js";
 
@@ -205,10 +206,10 @@ const tableColumnsOf = (token) => {
   if (!normalized) {
     return 0;
   }
-  return normalized.split("|").length;
+  return splitMarkdownTableCells(first).length;
 };
 
-const tableCellsFromLine = (lineText) => String(lineText || "").trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+const tableCellsFromLine = splitMarkdownTableCells;
 
 const isPipeWrappedTableLine = (lineText) => /^\s*\|.*\|\s*$/.test(String(lineText || ""));
 
@@ -230,7 +231,7 @@ const isTableHeaderLine = (lineText) => {
     return false;
   }
   const cells = tableCellsFromLine(trimmed);
-  return cells.length >= 2;
+  return cells.length >= 1;
 };
 
 const isTableBodyLine = (lineText, expectedColumnCount = 0) => {
@@ -250,7 +251,7 @@ const tableColumnCountFromHeaderLine = (lineText) => {
   if (!normalized) {
     return 0;
   }
-  return normalized.split("|").length;
+  return splitMarkdownTableCells(lineText).length;
 };
 
 const parseParagraphRangeToBlocks = (markdown, from, to) => {

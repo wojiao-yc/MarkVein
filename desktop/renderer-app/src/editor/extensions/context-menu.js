@@ -1723,43 +1723,37 @@ class EditorContextMenuController {
     return -1;
   }
 
-  setMenuActiveIndex(menuEl, indexInput = -1) {
+  setMenuActiveIndex(menuEl, indexInput = -1, { reveal = false } = {}) {
     if (!(menuEl instanceof HTMLElement)) {
       return false;
     }
     const buttons = this.getMenuButtons(menuEl);
-    if (!buttons.length) {
-      if (menuEl === this.subMenuEl) {
-        this.submenuActiveIndex = -1;
-      } else if (menuEl === this.rootMenuEl) {
-        this.rootActiveIndex = -1;
-      }
+    const nextIndex = Number(indexInput);
+    // A missing/disabled pointer target has index -1. Only keyboard movement
+    // may wrap around; an invalid target must never select another command.
+    if (!Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= buttons.length) {
+      this.clearMenuActiveState(menuEl);
       return false;
     }
-    const length = buttons.length;
-    const rawIndex = Number(indexInput);
-    const nextIndex = Number.isFinite(rawIndex)
-      ? ((Math.round(rawIndex) % length) + length) % length
-      : 0;
     if (menuEl === this.subMenuEl) {
       this.submenuActiveIndex = nextIndex;
     } else if (menuEl === this.rootMenuEl) {
       this.rootActiveIndex = nextIndex;
     }
-    this.syncMenuActiveState(menuEl);
+    this.syncMenuActiveState(menuEl, reveal);
     return true;
   }
 
-  syncMenuActiveState(menuEl) {
+  syncMenuActiveState(menuEl, reveal = false) {
     if (!(menuEl instanceof HTMLElement)) {
       return;
     }
     const buttons = this.getMenuButtons(menuEl);
     const activeIndex = this.getMenuActiveIndex(menuEl);
-    buttons.forEach((button, index) => {
-      button.classList.toggle("is-active", index === activeIndex);
+    menuEl.querySelectorAll(".yc-editor-context-item").forEach((button) => {
+      button.classList.toggle("is-active", button === buttons[activeIndex]);
     });
-    if (activeIndex >= 0 && activeIndex < buttons.length) {
+    if (reveal && activeIndex >= 0 && activeIndex < buttons.length) {
       const activeButton = buttons[activeIndex];
       if (typeof activeButton.scrollIntoView === "function") {
         activeButton.scrollIntoView({
@@ -1778,13 +1772,13 @@ class EditorContextMenuController {
     } else if (menuEl === this.rootMenuEl) {
       this.rootActiveIndex = -1;
     }
-    this.getMenuButtons(menuEl).forEach((button) => {
+    menuEl.querySelectorAll(".yc-editor-context-item").forEach((button) => {
       button.classList.remove("is-active");
     });
   }
 
   focusMenuItem(menuEl, indexInput = 0) {
-    return this.setMenuActiveIndex(menuEl, indexInput);
+    return this.setMenuActiveIndex(menuEl, indexInput, { reveal: true });
   }
 
   focusFirstMenuItem(menuEl) {
@@ -1803,7 +1797,8 @@ class EditorContextMenuController {
     }
     const activeIndex = this.getMenuActiveIndex(menuEl);
     const startIndex = activeIndex >= 0 ? activeIndex : (delta < 0 ? 0 : -1);
-    return this.focusMenuItem(menuEl, startIndex + delta);
+    const nextIndex = ((startIndex + delta) % buttons.length + buttons.length) % buttons.length;
+    return this.focusMenuItem(menuEl, nextIndex);
   }
 
   getFocusedMenuItem(menuEl) {
@@ -1811,11 +1806,7 @@ class EditorContextMenuController {
     if (!buttons.length) {
       return null;
     }
-    let activeIndex = this.getMenuActiveIndex(menuEl);
-    if (activeIndex < 0 || activeIndex >= buttons.length) {
-      activeIndex = 0;
-      this.setMenuActiveIndex(menuEl, activeIndex);
-    }
+    const activeIndex = this.getMenuActiveIndex(menuEl);
     return buttons[activeIndex] || null;
   }
 
@@ -2005,11 +1996,11 @@ class EditorContextMenuController {
     }
 
     if (event?.key === "ArrowRight") {
+      event.preventDefault();
+      event.stopPropagation();
       const focusedItem = this.getFocusedMenuItem(activeMenu);
       const item = focusedItem?._ycMenuItem;
       if (item?.children?.length && focusedItem instanceof HTMLElement) {
-        event.preventDefault();
-        event.stopPropagation();
         this.openSubmenuForItem(item, focusedItem);
         this.focusFirstMenuItem(this.subMenuEl);
       }
@@ -2017,9 +2008,9 @@ class EditorContextMenuController {
     }
 
     if (event?.key === "ArrowLeft") {
+      event.preventDefault();
+      event.stopPropagation();
       if (activeMenu === this.subMenuEl && this.activeSubmenuItemEl instanceof HTMLButtonElement) {
-        event.preventDefault();
-        event.stopPropagation();
         const parentItem = this.activeSubmenuItemEl;
         const parentIndex = this.getMenuButtons(this.rootMenuEl).findIndex((button) => button === parentItem);
         this.closeSubMenu();
@@ -2029,12 +2020,12 @@ class EditorContextMenuController {
     }
 
     if (event?.key === "Enter" || event?.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
       const focusedItem = this.getFocusedMenuItem(activeMenu);
       if (!focusedItem) {
         return;
       }
-      event.preventDefault();
-      event.stopPropagation();
       const item = focusedItem._ycMenuItem;
       if (item?.children?.length && focusedItem instanceof HTMLElement) {
         this.openSubmenuForItem(item, focusedItem);
@@ -2082,7 +2073,7 @@ class EditorContextMenuController {
   }
 
   scheduleOpenSubmenu(item, itemEl) {
-    if (!item?.children?.length || !(itemEl instanceof HTMLElement)) {
+    if (!item?.children?.length || item.disabled || !(itemEl instanceof HTMLElement) || itemEl.disabled) {
       return;
     }
     this.clearSubmenuCloseTimer();
@@ -2142,7 +2133,7 @@ class EditorContextMenuController {
   }
 
   openSubmenuForItem(item, itemEl) {
-    if (!item?.children?.length || !(itemEl instanceof HTMLElement) || !this.rootMenuEl) {
+    if (!item?.children?.length || item.disabled || !(itemEl instanceof HTMLElement) || itemEl.disabled || !this.rootMenuEl) {
       return;
     }
     this.clearSubmenuOpenTimer();
@@ -2238,6 +2229,11 @@ class EditorContextMenuController {
       if (item?.type === "separator") {
         const separator = document.createElement("div");
         separator.className = "yc-editor-context-separator";
+        separator.addEventListener("mouseenter", () => {
+          this.clearSubmenuOpenTimer();
+          this.clearMenuActiveState(menu);
+          if (!isSubmenu) this.closeSubMenu();
+        });
         menu.appendChild(separator);
         continue;
       }
@@ -2267,20 +2263,30 @@ class EditorContextMenuController {
       button.appendChild(icon);
       button.appendChild(label);
 
+      button.addEventListener("mouseenter", () => {
+        this.clearSubmenuOpenTimer();
+        if (!isSubmenu && this.activeSubmenuItemEl && this.activeSubmenuItemEl !== button) {
+          this.closeSubMenu();
+        }
+        if (button.disabled) {
+          this.clearMenuActiveState(menu);
+          return;
+        }
+        const index = this.getMenuButtons(menu).findIndex((entry) => entry === button);
+        if (!this.setMenuActiveIndex(menu, index)) return;
+        if (item?.children?.length) {
+          this.scheduleOpenSubmenu(item, button);
+        } else {
+          this.scheduleCloseSubmenu();
+        }
+      });
+
       if (Array.isArray(item?.children) && item.children.length) {
         const arrow = document.createElement("span");
         arrow.className = "yc-editor-context-arrow";
         mountContextMenuArrowIcon(arrow);
         button.appendChild(arrow);
 
-        button.addEventListener("mouseenter", () => {
-          if (!isSubmenu && this.activeSubmenuItemEl && this.activeSubmenuItemEl !== button) {
-            this.closeSubMenu();
-          }
-          const index = this.getMenuButtons(menu).findIndex((entry) => entry === button);
-          this.focusMenuItem(menu, index);
-          this.scheduleOpenSubmenu(item, button);
-        });
         button.addEventListener("mouseleave", (event) => {
           const related = event?.relatedTarget;
           if (related instanceof Node && this.subMenuEl?.contains(related)) {
@@ -2294,14 +2300,6 @@ class EditorContextMenuController {
           this.openSubmenuForItem(item, button);
         });
       } else {
-        button.addEventListener("mouseenter", () => {
-          if (!isSubmenu && this.activeSubmenuItemEl && this.activeSubmenuItemEl !== button) {
-            this.closeSubMenu();
-          }
-          const index = this.getMenuButtons(menu).findIndex((entry) => entry === button);
-          this.focusMenuItem(menu, index);
-          this.scheduleCloseSubmenu();
-        });
         button.addEventListener("click", async (event) => {
           event.preventDefault();
           event.stopPropagation();

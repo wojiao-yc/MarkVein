@@ -1,4 +1,4 @@
-import { marked } from "marked";
+import { marked, Marked } from "marked";
 import Prism from "prismjs";
 import "prismjs/components/prism-markup.js";
 import "prismjs/components/prism-css.js";
@@ -177,7 +177,15 @@ const normalizeImageSourcesInHtml = (htmlInput = "", {
 } = {}) => {
   const html = String(htmlInput || "");
   return html.replace(/src="([^"]+)"/g, (match, src) => {
-    const normalized = resolveWorkspaceAssetSrc(src, {
+    // marked has already escaped the attribute; resolve the real filename and
+    // escape only once when writing it back (e.g. assets/A&B.png).
+    const decoded = src.replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt);/gi, (entity, key) => {
+      const named = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };
+      if (named[key.toLowerCase()]) return named[key.toLowerCase()];
+      const value = /^#x/i.test(key) ? parseInt(key.slice(2), 16) : parseInt(key.slice(1), 10);
+      return Number.isFinite(value) && value <= 0x10ffff ? String.fromCodePoint(value) : entity;
+    });
+    const normalized = resolveWorkspaceAssetSrc(decoded, {
       currentRelPath,
       workspaceRootPath
     });
@@ -261,31 +269,6 @@ const applyHighlightMarkSyntax = (htmlInput = "") => {
   });
 };
 
-const preprocessMathFormulas = (markdownInput = "", renderMathFormula = null) => {
-  const markdown = String(markdownInput || "");
-  if (!markdown) {
-    return "";
-  }
-
-  let result = markdown.replace(/\$\$([\s\S]*?)\$\$/g, (match, formula) => {
-    const trimmed = String(formula || "").trim();
-    if (!trimmed || typeof renderMathFormula !== "function") {
-      return match;
-    }
-    return `<div class="math-block">${renderMathFormula(trimmed, true)}</div>`;
-  });
-
-  result = result.replace(/\$([^$\n]+?)\$/g, (match, formula) => {
-    const trimmed = String(formula || "").trim();
-    if (!trimmed || typeof renderMathFormula !== "function") {
-      return match;
-    }
-    return `<span class="math-inline">${renderMathFormula(trimmed, false)}</span>`;
-  });
-
-  return result;
-};
-
 export const renderMarkdownToHtml = ({
   markdown = "",
   currentRelPath = "",
@@ -299,7 +282,6 @@ export const renderMarkdownToHtml = ({
     return createWikiLinkHtml(match.parsed, resolution);
   });
 
-  const withMath = preprocessMathFormulas(withWikiLinks, renderMathFormula);
   const renderer = new marked.Renderer();
   renderer.code = (codeOrToken, maybeInfoString) => {
     const { text, lang } = resolveMarkedCodeArgs(codeOrToken, maybeInfoString);
@@ -330,11 +312,35 @@ export const renderMarkdownToHtml = ({
     ].join("");
     return `<pre${preClass}>${copyButton}<code${codeClass}>${html}</code></pre>`;
   };
-  const parsed = String(marked.parse(withMath, {
+  // Parse math as Markdown tokens. Preprocessing dollar signs before lexing
+  // corrupted fenced/inline code and URLs containing dollar signs.
+  const parser = new Marked({
     breaks: true,
     gfm: true,
     renderer
-  }) || "");
+  });
+  if (typeof renderMathFormula === "function") parser.use({ extensions: [
+    {
+      name: "export_math_block", level: "block",
+      start: src => src.indexOf("$$"),
+      tokenizer(src) {
+        const match = src.match(/^ {0,3}\$\$([^\n]+?)\$\$[ \t]*(?:\n|$)/)
+          || src.match(/^ {0,3}\$\$[ \t]*\n([\s\S]*?)\n {0,3}\$\$[ \t]*(?:\n|$)/);
+        if (match) return { type: "export_math_block", raw: match[0], text: match[1].trim() };
+      },
+      renderer: token => `<div class="math-block">${renderMathFormula(token.text, true)}</div>\n`
+    },
+    {
+      name: "export_math_inline", level: "inline",
+      start: src => src.indexOf("$"),
+      tokenizer(src) {
+        const match = src.match(/^\$(?!\$)([^$\n]+?)\$(?!\$)/);
+        if (match) return { type: "export_math_inline", raw: match[0], text: match[1] };
+      },
+      renderer: token => `<span class="math-inline">${renderMathFormula(token.text, false)}</span>`
+    }
+  ] });
+  const parsed = String(parser.parse(withWikiLinks) || "");
 
   const withHighlights = applyHighlightMarkSyntax(parsed);
   const withCallouts = decorateCalloutBlockquotesInHtml(withHighlights);

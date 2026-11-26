@@ -1,0 +1,1 @@
+.nav-outline-item{position:relative}.outline-drop-before::before,.outline-drop-after::after{content:'';position:absolute;left:0;right:0;height:3px;background:var(--yc-accent);z-index:2;pointer-events:none}.outline-drop-before::before{top:0}.outline-drop-after::after{bottom:0}.outline-is-dragging{opacity:.45}

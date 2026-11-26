@@ -1,4 +1,4 @@
-import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
+import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { EditorState, Facet, Prec, StateEffect, StateField } from "@codemirror/state";
 import katex from "katex";
 import { marked } from "marked";
@@ -14,10 +14,14 @@ import {
   resolvePreviewCodeBlockRangeById,
   specialPreviewNodesOf
 } from "../runtime/preview-document.js";
-import { parseMarkdownTableModel, serializeMarkdownTableModel } from "../runtime/table-model.js";
+import { parseMarkdownTableModel, serializeMarkdownTableModel, moveMarkdownTableRow as moveTableRow } from "../runtime/table-model.js";
+import { MeasuredBlockWidget, imageDimensionsOf, rememberImageDimensions, resizeWidget } from "../runtime/block-widget.js";
+import { viewportScrollEffect } from "../runtime/scroll-anchor.js";
 import { copyText } from "../../utils/clipboard.js";
 import { createAppIconSvgElement } from "../../utils/app-icon.js";
 import { resolveWorkspaceAssetSrc } from "../../utils/workspace-media.js";
+import { indexDocumentReferences } from "../../utils/document-references.js";
+import { localeTextFor } from '../../utils/locale.js';
 
 const HEADING_PREFIX_PATTERN = /^\s{0,3}#{1,6}[ \t]+/;
 const BLOCKQUOTE_PREFIX_PATTERN = /^\s{0,3}>\s?/;
@@ -746,28 +750,6 @@ const appendTableRowBottom = (modelInput) => {
   };
 };
 
-const moveTableRow = (modelInput, fromIndexInput, toIndexInput) => {
-  const rows = Array.isArray(modelInput?.rows) ? modelInput.rows : [];
-  if (rows.length <= 1) {
-    return modelInput;
-  }
-
-  const columnCount = Math.max(1, Number(modelInput?.headers?.length || 0));
-  const normalizedRows = rows.map((row) =>
-    Array.from({ length: columnCount }, (_, index) => String(row?.[index] || ""))
-  );
-  const fromIndex = clampIndex(fromIndexInput, 0, normalizedRows.length - 1);
-  const toIndex = clampIndex(toIndexInput, 0, normalizedRows.length - 1);
-  if (fromIndex === toIndex) {
-    return modelInput;
-  }
-
-  return {
-    ...modelInput,
-    rows: moveArrayItem(normalizedRows, fromIndex, toIndex)
-  };
-};
-
 const moveTableColumn = (modelInput, fromIndexInput, toIndexInput) => {
   const columnCount = Math.max(1, Number(modelInput?.headers?.length || 0));
   if (columnCount <= 1) {
@@ -834,6 +816,32 @@ const renderTableCellEditorFromMarkdown = (cellEditor, sourceInput = "") => {
   }
   const sourceText = setTableCellEditorSourceText(cellEditor, sourceInput);
   cellEditor.innerHTML = renderTableCellInlineHtml(sourceText);
+  const referenceView = cellEditor.__referenceView;
+  if (referenceView && sourceText.includes('[@')) {
+    const index = referenceView.state.field(documentReferencesField);
+    const walker = document.createTreeWalker(cellEditor, NodeFilter.SHOW_TEXT);
+    const textNodes = []; while (walker.nextNode()) textNodes.push(walker.currentNode);
+    for (const node of textNodes) {
+      if (node.parentElement.closest('code')) continue;
+      const matches = [...node.textContent.matchAll(/\[@((?:fig|tbl|eq):[A-Za-z0-9_-]+)\]/g)];
+      if (!matches.length) continue;
+      const fragment = document.createDocumentFragment(); let cursor = 0;
+      for (const match of matches) {
+        fragment.append(node.textContent.slice(cursor, match.index));
+        const target = index.byId.get(match[1]), span = document.createElement('span');
+        span.className = `cm-document-reference${target ? '' : ' is-unresolved'}`;
+        span.dataset.referenceSource = match[0]; span.contentEditable = 'false';
+        span.textContent = target?.label || `[${localeTextFor(index.locale)('未找到', 'Not found')} ${match[1]}]`;
+        span.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
+        span.addEventListener('click', event => {
+          event.preventDefault(); event.stopPropagation();
+          if (target) { referenceView.dispatch({ selection: { anchor: target.blockFrom }, effects: EditorView.scrollIntoView(target.blockFrom, { y: 'center' }) }); referenceView.focus(); }
+        });
+        fragment.append(span); cursor = match.index + match[0].length;
+      }
+      fragment.append(node.textContent.slice(cursor)); node.replaceWith(fragment);
+    }
+  }
   cellEditor.setAttribute(TABLE_CELL_SOURCE_MODE_ATTR, "0");
   return true;
 };
@@ -963,6 +971,10 @@ const tableInlineNodesToMarkdown = (nodesInput = []) => {
     }
 
     const element = node;
+    if (element.hasAttribute('data-reference-source')) {
+      result += element.getAttribute('data-reference-source');
+      continue;
+    }
     const tag = String(element.tagName || "").toUpperCase();
     const inner = tableInlineNodesToMarkdown(Array.from(element.childNodes || []));
 
@@ -1220,7 +1232,7 @@ const normalizeImageSrc = (src) => {
   });
 };
 
-class ImageWidget extends WidgetType {
+class ImageWidget extends MeasuredBlockWidget {
   constructor({ src = "", alt = "", title = "", blockId = "", isExpanded = false, width = DEFAULT_IMAGE_WIDTH } = {}) {
     super();
     this.src = String(src || "");
@@ -1243,7 +1255,28 @@ class ImageWidget extends WidgetType {
     );
   }
 
-  toDOM() {
+  get estimatedHeight() {
+    const dimensions = imageDimensionsOf(normalizeImageSrc(this.src));
+    return this.width * (dimensions ? dimensions.height / dimensions.width : 0.625) + 12;
+  }
+
+  updateDOM(wrapper) {
+    // Keep loaded image DOM when toggling source, resizing or remapping positions.
+    const img = wrapper.querySelector('img');
+    if (img?.getAttribute('src') !== normalizeImageSrc(this.src)) return false;
+    wrapper.setAttribute('data-image-block-id', this.blockId);
+    wrapper.style.setProperty('--yc-image-width', `${this.width}px`);
+    img.alt = this.alt;
+    img.title = this.title;
+    for (const element of wrapper.querySelectorAll('[data-image-block-id]')) {
+      element.setAttribute('data-image-block-id', this.blockId);
+    }
+    wrapper.querySelector('.cm-image-widget-resize-handle').setAttribute('data-image-width', String(this.width));
+    wrapper.querySelector('.cm-image-widget-btn').textContent = this.isExpanded ? SOURCE_TOGGLE_ICON_EXPANDED : SOURCE_TOGGLE_ICON_COLLAPSED;
+    return true;
+  }
+
+  toDOM(view) {
     const wrapper = document.createElement("span");
     wrapper.className = "cm-image-widget";
     wrapper.setAttribute("data-image-block-id", this.blockId);
@@ -1252,23 +1285,38 @@ class ImageWidget extends WidgetType {
     frame.className = "cm-image-widget-frame";
 
     const img = document.createElement("img");
-    img.src = normalizeImageSrc(this.src);
+    const src = normalizeImageSrc(this.src);
+    const dimensions = imageDimensionsOf(src) || { width: 8, height: 5 };
+    img.width = dimensions.width;
+    img.height = dimensions.height;
+    img.style.aspectRatio = `${dimensions.width} / ${dimensions.height}`;
     img.alt = this.alt;
     if (this.title) {
       img.title = this.title;
     }
     img.className = "cm-image-widget-img";
 
+    img.onload = () => {
+      rememberImageDimensions(src, img.naturalWidth, img.naturalHeight);
+      resizeWidget(view, wrapper, () => {
+        img.width = img.naturalWidth;
+        img.height = img.naturalHeight;
+        img.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+      });
+    };
     // Fallback text for broken images.
     img.onerror = () => {
-      frame.classList.add("is-image-error");
-      if (!frame.querySelector(".cm-image-widget-error")) {
-        const errorMsg = document.createElement("span");
-        errorMsg.className = "cm-image-widget-error";
-        errorMsg.textContent = "[Image load failed]";
-        frame.appendChild(errorMsg);
-      }
+      resizeWidget(view, wrapper, () => {
+        frame.classList.add("is-image-error");
+        if (!frame.querySelector(".cm-image-widget-error")) {
+          const errorMsg = document.createElement("span");
+          errorMsg.className = "cm-image-widget-error";
+          errorMsg.textContent = "[Image load failed]";
+          frame.appendChild(errorMsg);
+        }
+      });
     };
+    img.src = src;
 
     const toolbar = document.createElement("span");
     toolbar.className = "cm-image-widget-toolbar";
@@ -1293,7 +1341,7 @@ class ImageWidget extends WidgetType {
     frame.appendChild(toolbar);
     frame.appendChild(handle);
     wrapper.appendChild(frame);
-    return wrapper;
+    return this.observe(wrapper, view);
   }
 
   ignoreEvent() {
@@ -1301,7 +1349,7 @@ class ImageWidget extends WidgetType {
   }
 }
 
-class MathBlockWidget extends WidgetType {
+class MathBlockWidget extends MeasuredBlockWidget {
   constructor({ formula = "", blockId = "", isExpanded = false } = {}) {
     super();
     this.formula = String(formula || "");
@@ -1318,10 +1366,22 @@ class MathBlockWidget extends WidgetType {
     );
   }
 
-  toDOM() {
+  get estimatedHeight() { return 80; }
+
+  updateDOM(wrapper) {
+    if (wrapper.dataset.formula !== this.formula) return false;
+    wrapper.setAttribute('data-math-block-id', this.blockId);
+    const button = wrapper.querySelector('.cm-math-widget-btn');
+    button.setAttribute('data-math-block-id', this.blockId);
+    button.textContent = this.isExpanded ? SOURCE_TOGGLE_ICON_EXPANDED : SOURCE_TOGGLE_ICON_COLLAPSED;
+    return true;
+  }
+
+  toDOM(view) {
     const wrapper = document.createElement("span");
     wrapper.className = "cm-math-widget";
     wrapper.setAttribute("data-math-block-id", this.blockId);
+    wrapper.dataset.formula = this.formula;
 
     const content = document.createElement("span");
     content.className = "cm-math-widget-content";
@@ -1338,7 +1398,7 @@ class MathBlockWidget extends WidgetType {
 
     wrapper.appendChild(content);
     wrapper.appendChild(btn);
-    return wrapper;
+    return this.observe(wrapper, view);
   }
 
   ignoreEvent() {
@@ -1346,27 +1406,44 @@ class MathBlockWidget extends WidgetType {
   }
 }
 
-class TableBlockWidget extends WidgetType {
-  constructor({ rawText = "", blockId = "", readOnly = false } = {}) {
+class TableBlockWidget extends MeasuredBlockWidget {
+  constructor({ rawText = "", blockId = "", readOnly = false, isExpanded = false, referenceLabels = "" } = {}) {
     super();
     this.rawText = String(rawText || "");
     this.blockId = String(blockId || "");
     this.readOnly = Boolean(readOnly);
+    this.isExpanded = Boolean(isExpanded);
+    this.referenceLabels = referenceLabels;
   }
 
   eq(other) {
     return (
       other instanceof TableBlockWidget
+      && other.referenceLabels === this.referenceLabels
       && other.rawText === this.rawText
       && other.blockId === this.blockId
       && other.readOnly === this.readOnly
+      && other.isExpanded === this.isExpanded
     );
   }
 
-  toDOM() {
+  get estimatedHeight() {
+    return Math.max(1, this.rawText.trim().split('\n').length - 1) * 38 + 38;
+  }
+
+  toDOM(view) {
     const wrapper = document.createElement("span");
     wrapper.className = "cm-table-widget";
     wrapper.setAttribute("data-table-block-id", this.blockId);
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'cm-table-widget-source-btn';
+    toggle.textContent = this.isExpanded ? SOURCE_TOGGLE_ICON_EXPANDED : SOURCE_TOGGLE_ICON_COLLAPSED;
+    toggle.setAttribute('data-table-block-id', this.blockId);
+    toggle.setAttribute('aria-label', this.isExpanded ? '收起表格原文' : '展开表格原文');
+    toggle.setAttribute('aria-expanded', String(this.isExpanded));
+    wrapper.appendChild(toggle);
 
     const content = document.createElement("span");
     content.className = "cm-table-widget-content";
@@ -1381,6 +1458,17 @@ class TableBlockWidget extends WidgetType {
       const editable = !this.readOnly;
       const tableEl = document.createElement("table");
       tableEl.className = "cm-table-widget-table";
+      const addRowHandle = (cell, visualRowIndex) => {
+        cell.classList.add('cm-table-widget-row-anchor');
+        const handle = document.createElement('button');
+        handle.type = 'button';
+        handle.className = 'cm-table-widget-row-handle';
+        handle.setAttribute('aria-label', '拖动移动此行');
+        handle.setAttribute('data-table-row-handle', 'true');
+        handle.setAttribute('data-table-block-id', this.blockId);
+        handle.setAttribute('data-table-row-index', String(visualRowIndex));
+        cell.appendChild(handle);
+      };
 
       const thead = document.createElement("thead");
       const headerRow = document.createElement("tr");
@@ -1400,6 +1488,7 @@ class TableBlockWidget extends WidgetType {
         cellEditor.setAttribute("data-table-block-id", this.blockId);
         cellEditor.setAttribute("data-table-section", "header");
         cellEditor.setAttribute("data-table-col-index", String(index));
+        cellEditor.__referenceView = view;
         renderTableCellEditorFromMarkdown(cellEditor, cellText);
         if (editable) {
           bindTableCellEditorDomEvents(cellEditor);
@@ -1415,6 +1504,7 @@ class TableBlockWidget extends WidgetType {
         colHandle.setAttribute("data-table-block-id", this.blockId);
         colHandle.setAttribute("data-table-col-index", String(index));
         th.appendChild(colHandle);
+        if (index === 0) addRowHandle(th, 0);
 
         headerRow.appendChild(th);
       });
@@ -1441,6 +1531,7 @@ class TableBlockWidget extends WidgetType {
           cellEditor.setAttribute("data-table-section", "body");
           cellEditor.setAttribute("data-table-row-index", String(rowIndex));
           cellEditor.setAttribute("data-table-col-index", String(index));
+          cellEditor.__referenceView = view;
           renderTableCellEditorFromMarkdown(cellEditor, cellText);
           if (editable) {
             bindTableCellEditorDomEvents(cellEditor);
@@ -1448,16 +1539,7 @@ class TableBlockWidget extends WidgetType {
           td.appendChild(cellEditor);
 
           if (index === 0) {
-            td.classList.add("cm-table-widget-row-anchor");
-            const rowHandle = document.createElement("button");
-            rowHandle.type = "button";
-            rowHandle.className = "cm-table-widget-row-handle";
-            rowHandle.textContent = "";
-            rowHandle.setAttribute("aria-label", "拖动移动此行");
-            rowHandle.setAttribute("data-table-row-handle", "true");
-            rowHandle.setAttribute("data-table-block-id", this.blockId);
-            rowHandle.setAttribute("data-table-row-index", String(rowIndex));
-            td.appendChild(rowHandle);
+            addRowHandle(td, rowIndex + 1);
           }
 
           tr.appendChild(td);
@@ -1492,7 +1574,7 @@ class TableBlockWidget extends WidgetType {
     }
 
     wrapper.appendChild(content);
-    return wrapper;
+    return this.observe(wrapper, view);
   }
 
   ignoreEvent() {
@@ -1645,6 +1727,7 @@ const pickActiveInlineSyntaxToken = (blocks, selection, docLength) => {
   const candidates = [];
 
   for (const block of blocks) {
+    if (!selectionIntersectsRange(selection, block.from, block.to)) continue;
     const tokens = collectInlineSyntaxTokens(block?.inlineTokens, docLength);
     for (const token of tokens) {
       if (!selectionIntersectsRange(selection, token.rawFrom, token.rawTo)) {
@@ -2239,6 +2322,7 @@ export const presentationEnabledFacet = Facet.define({
 export const setPresentationEnabledEffect = StateEffect.define();
 export const toggleImageExpandEffect = StateEffect.define();
 export const toggleMathExpandEffect = StateEffect.define();
+export const toggleTableExpandEffect = StateEffect.define();
 export const setImageWidthEffect = StateEffect.define();
 
 const presentationEnabledField = StateField.define({
@@ -2332,6 +2416,7 @@ const initialImageWidthMapOfState = (state) => {
 const imageExpandField = StateField.define({
   create: () => new Set(),
   update: (value, transaction) => {
+    if (!transaction.docChanged && !transaction.effects.some(effect => effect.is(toggleImageExpandEffect))) return value;
     const previewDocument = previewDocumentFromTransaction(transaction);
     let next = transaction.docChanged
       ? new Set(Array.from(value, (id) => remapSpecialBlockStateKey(id, transaction.changes)).filter(Boolean))
@@ -2358,6 +2443,7 @@ const imageExpandField = StateField.define({
 const imageWidthField = StateField.define({
   create: (state) => initialImageWidthMapOfState(state),
   update: (value, transaction) => {
+    if (!transaction.docChanged && !transaction.effects.some(effect => effect.is(setImageWidthEffect))) return value;
     const previewDocument = previewDocumentFromTransaction(transaction);
     let next = new Map();
     if (transaction.docChanged) {
@@ -2390,6 +2476,7 @@ const imageWidthField = StateField.define({
 const mathExpandField = StateField.define({
   create: () => new Set(),
   update: (value, transaction) => {
+    if (!transaction.docChanged && !transaction.effects.some(effect => effect.is(toggleMathExpandEffect))) return value;
     const previewDocument = previewDocumentFromTransaction(transaction);
     let next = transaction.docChanged
       ? new Set(Array.from(value, (id) => remapSpecialBlockStateKey(id, transaction.changes)).filter(Boolean))
@@ -2408,6 +2495,24 @@ const mathExpandField = StateField.define({
     if (previewDocument) {
       const validMathIds = previewNodeStateKeysByType(previewDocument, "math_block", mathExpandKeyOf);
       next = validMathIds.size ? new Set([...next].filter((id) => validMathIds.has(id))) : new Set();
+    }
+    return next;
+  }
+});
+
+const tableExpandField = StateField.define({
+  create: () => new Set(),
+  update: (value, transaction) => {
+    if (!transaction.docChanged && !transaction.effects.some(effect => effect.is(toggleTableExpandEffect))) return value;
+    let next = new Set(Array.from(value, id => remapSpecialBlockStateKey(id, transaction.changes)).filter(Boolean));
+    for (const effect of transaction.effects) {
+      if (!effect.is(toggleTableExpandEffect)) continue;
+      if (next.has(effect.value)) next.delete(effect.value);
+      else next.add(effect.value);
+    }
+    if (transaction.docChanged) {
+      const valid = previewNodeStateKeysByType(transaction.state.field(previewDocumentField), 'table', tableExpandKeyOf);
+      next = new Set([...next].filter(id => valid.has(id)));
     }
     return next;
   }
@@ -2461,7 +2566,7 @@ const classesForBlockLine = (
   return classes.join(" ");
 };
 
-const keepsSourceVisibleForBlock = (view, block, selection, readOnly) => {
+const keepsSourceVisibleForBlock = (state, block, selection, readOnly) => {
   const editing = block?.editing || {};
   if (Boolean(editing.sourceVisible)) {
     return true;
@@ -2479,32 +2584,64 @@ const keepsSourceVisibleForBlock = (view, block, selection, readOnly) => {
 
   const blockType = String(block?.type || "");
   if (blockType === "image") {
-    return view.state.field(imageExpandField).has(imageExpandKeyOf(block));
+    return state.field(imageExpandField).has(imageExpandKeyOf(block));
   }
   if (blockType === "math_block") {
-    return view.state.field(mathExpandField).has(mathExpandKeyOf(block));
+    return state.field(mathExpandField).has(mathExpandKeyOf(block));
+  }
+  if (blockType === 'table') {
+    return state.field(tableExpandField).has(tableExpandKeyOf(block));
   }
   return false;
 };
 
-const buildDecorations = (view) => {
-  if (!view.state.field(presentationEnabledField)) {
+export const documentLocaleFacet = Facet.define({ combine: values => values[0] || 'zh-CN' });
+const documentReferencesField = StateField.define({
+  create: state => indexDocumentReferences(state.doc.toString(), undefined, state.facet(documentLocaleFacet)),
+  update: (value, tr) => tr.docChanged || tr.startState.facet(documentLocaleFacet) !== tr.state.facet(documentLocaleFacet)
+    ? indexDocumentReferences(tr.newDoc.toString(), undefined, tr.state.facet(documentLocaleFacet)) : value
+});
+
+class ReferenceWidget extends WidgetType {
+  constructor(text, from, target = null, error = false, locale = 'zh-CN') { super(); Object.assign(this, { text, from, target, error, locale }); }
+  eq(other) { return this.text === other.text && this.from === other.from && this.target === other.target && this.error === other.error && this.locale === other.locale; }
+  toDOM(view) {
+    const el = document.createElement(this.target == null ? "span" : "a");
+    el.className = `cm-document-reference${this.error ? " is-unresolved" : ""}`;
+    el.textContent = this.text;
+    if (this.target != null) el.href = "#";
+    const t = localeTextFor(this.locale);
+    el.title = this.target == null ? t('点击编辑标签和标题', 'Click to edit the label and caption') : t('点击跳转；在源码中编辑引用', 'Click to jump; edit the reference in source mode');
+    el.addEventListener("mousedown", event => event.preventDefault());
+    el.addEventListener("click", event => {
+      event.preventDefault(); event.stopPropagation();
+      const pos = this.target ?? this.from;
+      view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      view.focus();
+    });
+    return el;
+  }
+  ignoreEvent() { return true; }
+}
+
+const buildDecorations = (state) => {
+  if (!state.field(presentationEnabledField)) {
     return Decoration.none;
   }
   const decorations = [];
-  const doc = view.state.doc;
+  const doc = state.doc;
   const docLength = Number(doc.length || 0);
-  const readOnly = isEditorReadOnly(view);
-  const previewDocument = view.state.field(previewDocumentField);
+  const readOnly = isEditorStateReadOnly(state);
+  const previewDocument = state.field(previewDocumentField);
   const liveBlocks = previewNodesOf(previewDocument);
-  const selection = selectionSnapshotOf(view.state);
+  const selection = selectionSnapshotOf(state);
   const currentBlockId = readOnly ? "" : resolveCurrentPreviewNodeId(previewDocument, selection.head);
   const activeInlineToken = readOnly
     ? null
     : pickActiveInlineSyntaxToken(liveBlocks, selection, docLength);
-  const imageExpandSet = view.state.field(imageExpandField) || new Set();
-  const imageWidthMap = view.state.field(imageWidthField) || new Map();
-  const mathExpandSet = view.state.field(mathExpandField) || new Set();
+  const imageExpandSet = state.field(imageExpandField) || new Set();
+  const imageWidthMap = state.field(imageWidthField) || new Map();
+  const mathExpandSet = state.field(mathExpandField) || new Set();
   for (const block of liveBlocks) {
     try {
       const blockFrom = clampPos(block?.from, docLength);
@@ -2515,15 +2652,26 @@ const buildDecorations = (view) => {
       const tableBlockId = tableExpandKeyOf({ type: blockType, from: blockFrom });
       const isImageExpanded = imageExpandSet.has(imageExpandKey);
       const isMathExpanded = mathExpandSet.has(mathExpandKey);
-      const sourceVisible = keepsSourceVisibleForBlock(view, block, selection, readOnly);
+      const sourceVisible = keepsSourceVisibleForBlock(state, block, selection, readOnly);
       const hideSourceLines = Boolean(block?.editing?.hideSourceLines) && !sourceVisible;
-      const hideImageSourceLines = blockType === "image" && hideSourceLines;
-      const hideMathSourceLines = blockType === "math_block" && hideSourceLines;
-      const hideTableSourceLines = blockType === "table" && hideSourceLines;
       const hideHeadingSubtitleMetaLines = isHeadingSubtitleMetaBlock(block, doc);
 
       const lineRange = resolveLineRange(doc, block);
-      for (let lineNumber = lineRange.fromLine; lineNumber <= lineRange.toLine; lineNumber += 1) {
+      const sourceFrom = doc.line(lineRange.fromLine).from;
+      const sourceTo = doc.line(lineRange.toLine).to;
+      // Structural replacements must be in the state before CodeMirror computes
+      // its viewport. CSS-collapsed lines and tall inline widgets corrupt that map.
+      const addBlockWidget = (widget) => {
+        decorations.push(hideSourceLines
+          ? Decoration.replace({ widget, block: true }).range(sourceFrom, sourceTo)
+          : Decoration.widget({ widget, block: true, side: -1 }).range(sourceFrom));
+      };
+      if (hideHeadingSubtitleMetaLines) {
+        const end = sourceTo < docLength ? sourceTo + 1 : sourceTo;
+        decorations.push(Decoration.replace({ block: true }).range(sourceFrom, end));
+        continue;
+      }
+      for (let lineNumber = lineRange.fromLine; !hideSourceLines && lineNumber <= lineRange.toLine; lineNumber += 1) {
         const line = doc.line(lineNumber);
         const baseClass = classesForBlockLine(
           block,
@@ -2532,29 +2680,10 @@ const buildDecorations = (view) => {
           lineRange,
           sourceVisible
         );
-        const isAnchorLine = lineNumber === lineRange.fromLine;
-        const isImageSourceAnchorLine = hideImageSourceLines && isAnchorLine;
-        const isMathSourceAnchorLine = hideMathSourceLines && isAnchorLine;
-        const isTableSourceAnchorLine = hideTableSourceLines && isAnchorLine;
-        const isImageSourceHiddenLine = hideImageSourceLines && !isAnchorLine;
-        const isMathSourceHiddenLine = hideMathSourceLines && !isAnchorLine;
-        const isTableSourceHiddenLine = hideTableSourceLines && !isAnchorLine;
-        const className = [
-          baseClass,
-          isImageSourceAnchorLine ? "cm-block-image-source-anchor" : "",
-          isImageSourceHiddenLine ? "cm-block-image-source-hidden" : "",
-          isMathSourceAnchorLine ? "cm-block-math-source-anchor" : "",
-          isMathSourceHiddenLine ? "cm-block-math-source-hidden" : "",
-          isTableSourceAnchorLine ? "cm-block-table-source-anchor" : "",
-          isTableSourceHiddenLine ? "cm-block-table-source-hidden" : "",
-          hideHeadingSubtitleMetaLines ? "cm-block-heading-subtitle-hidden" : ""
-        ]
-          .filter(Boolean)
-          .join(" ");
         decorations.push(
           Decoration.line({
             attributes: {
-              class: className
+              class: baseClass
             }
           }).range(line.from)
         );
@@ -2576,10 +2705,6 @@ const buildDecorations = (view) => {
           addBlockquotePrefixDecorationsForBlock(decorations, doc, block, docLength);
         } else if (blockType === "thematic_break") {
           addHiddenSyntaxRangeDecoration(decorations, blockFrom, blockTo);
-        } else if (blockType === "image" || blockType === "math_block" || blockType === "table") {
-          addHiddenSyntaxRangeDecorationsByLine(decorations, doc, blockFrom, blockTo, docLength);
-        } else if (hideHeadingSubtitleMetaLines) {
-          addHiddenSyntaxRangeDecorationsByLine(decorations, doc, blockFrom, blockTo, docLength);
         }
       }
 
@@ -2603,45 +2728,32 @@ const buildDecorations = (view) => {
           Number.isFinite(persistedWidth) ? persistedWidth : DEFAULT_IMAGE_WIDTH
         );
         if (src) {
-          decorations.push(
-            Decoration.widget({
-              widget: new ImageWidget({
-                src,
-                alt,
-                title,
-                blockId: imageExpandKey,
-                isExpanded: isImageExpanded,
-                width: imageWidth
-              }),
-              side: -1
-            }).range(blockFrom)
-          );
+          addBlockWidget(new ImageWidget({
+            src,
+            alt,
+            title,
+            blockId: imageExpandKey,
+            isExpanded: isImageExpanded,
+            width: imageWidth
+          }));
         }
       }
 
       if (blockType === "math_block") {
         const attrs = block?.attrs || {};
         const formula = String(attrs.formula || "").trim();
-        decorations.push(
-          Decoration.widget({
-            widget: new MathBlockWidget({ formula, blockId: mathExpandKey, isExpanded: isMathExpanded }),
-            side: -1
-          }).range(blockFrom)
-        );
+        addBlockWidget(new MathBlockWidget({ formula, blockId: mathExpandKey, isExpanded: isMathExpanded }));
       }
 
       if (blockType === "table") {
         const rawText = String(block?.rawText || "");
-        decorations.push(
-          Decoration.widget({
-            widget: new TableBlockWidget({
-              rawText,
-              blockId: tableBlockId,
-              readOnly
-            }),
-            side: -1
-          }).range(blockFrom)
-        );
+        addBlockWidget(new TableBlockWidget({
+          rawText,
+          referenceLabels: JSON.stringify([state.facet(documentLocaleFacet), state.field(documentReferencesField).refs.filter(r => r.from >= blockFrom && r.to <= blockTo).map(r => [r.id, r.target?.label, r.target?.blockFrom])]),
+          blockId: tableBlockId,
+          readOnly,
+          isExpanded: state.field(tableExpandField).has(tableBlockId)
+        }));
       }
 
       if (blockType === "code_block") {
@@ -2655,6 +2767,8 @@ const buildDecorations = (view) => {
           );
         }
       }
+
+      if (hideSourceLines) continue;
 
       const inlineSegments = Array.isArray(block?.inlineSegments) ? block.inlineSegments : [];
       for (const segment of inlineSegments) {
@@ -2701,6 +2815,17 @@ const buildDecorations = (view) => {
     }
   }
 
+  const references = state.field(documentReferencesField);
+  for (const entry of references.entries) {
+    if (!readOnly && state.selection.ranges.some(r => r.from <= entry.to && r.to >= entry.from)) continue;
+    decorations.push(Decoration.replace({ widget: new ReferenceWidget(`${entry.label}${entry.caption ? `　${entry.caption}` : ""}`, entry.from, null, false, references.locale) }).range(entry.from, entry.to));
+  }
+  for (const ref of references.refs) {
+    // Table cells have their own interactive renderer; do not overlap a block replacement.
+    if (liveBlocks.some(b => b.type === "table" && ref.from >= b.from && ref.to <= b.to)) continue;
+    if (!readOnly && state.selection.ranges.some(r => r.from <= ref.to && r.to >= ref.from)) continue;
+    decorations.push(Decoration.replace({ widget: new ReferenceWidget(ref.target?.label || `[${localeTextFor(references.locale)('未找到', 'Not found')} ${ref.id}]`, ref.from, ref.target?.blockFrom, !ref.target, references.locale) }).range(ref.from, ref.to));
+  }
   try {
     return Decoration.set(decorations, true);
   } catch (error) {
@@ -2712,32 +2837,19 @@ const buildDecorations = (view) => {
 const transactionHasEffect = (transaction, effectType) =>
   Boolean(transaction?.effects?.some((effect) => effect.is(effectType)));
 
-const updateHasEffect = (update, effectType) =>
-  Boolean(update?.transactions?.some((transaction) => transactionHasEffect(transaction, effectType)));
-
-class BlockPresentationPlugin {
-  constructor(view) {
-    this.decorations = buildDecorations(view);
-  }
-
-  update(update) {
-    const selectionChanged = update.selectionSet;
-    const readOnlyChanged = isEditorStateReadOnly(update.startState) !== isEditorStateReadOnly(update.state);
-    const imageExpandChanged = updateHasEffect(update, toggleImageExpandEffect);
-    const imageWidthChanged = updateHasEffect(update, setImageWidthEffect);
-    const mathExpandChanged = updateHasEffect(update, toggleMathExpandEffect);
-    if (
-      update.docChanged
-      || selectionChanged
-      || readOnlyChanged
-      || imageExpandChanged
-      || imageWidthChanged
-      || mathExpandChanged
-    ) {
-      this.decorations = buildDecorations(update.view);
-    }
-  }
-}
+export const presentationDecorationsField = StateField.define({
+  create: buildDecorations,
+  update: (decorations, transaction) => {
+    const changed = transaction.docChanged
+      || transaction.startState.facet(documentLocaleFacet) !== transaction.state.facet(documentLocaleFacet)
+      || !transaction.startState.selection.eq(transaction.state.selection)
+      || isEditorStateReadOnly(transaction.startState) !== isEditorStateReadOnly(transaction.state)
+      || [setPresentationEnabledEffect, toggleImageExpandEffect, setImageWidthEffect, toggleMathExpandEffect, toggleTableExpandEffect]
+        .some(effect => transactionHasEffect(transaction, effect));
+    return changed ? buildDecorations(transaction.state) : decorations;
+  },
+  provide: field => EditorView.decorations.from(field)
+});
 
 const presentationContextMenuHandler = () => false;
 
@@ -2953,7 +3065,7 @@ const selectTableHandleTarget = (view, handle, axis) => {
     if (!Number.isFinite(rowIndex)) {
       return;
     }
-    const rows = Array.from(tableEl.querySelectorAll("tbody tr"));
+    const rows = Array.from(tableEl.rows);
     const safeIndex = clampIndex(rowIndex, 0, Math.max(0, rows.length - 1));
     const row = rows[safeIndex];
     if (row instanceof Element) {
@@ -3004,7 +3116,7 @@ const startTableDragReorder = (event, view, handle, axis) => {
 
   const itemElements = isColumnDrag
     ? Array.from(tableEl.querySelectorAll("thead th"))
-    : Array.from(tableEl.querySelectorAll("tbody tr"));
+    : Array.from(tableEl.rows);
   if (itemElements.length <= 1) {
     return true;
   }
@@ -3332,6 +3444,9 @@ const blockExpandedForKeyboardNavigation = (view, block) => {
   if (type === "math_block") {
     return view.state.field(mathExpandField).has(mathExpandKeyOf(block));
   }
+  if (type === 'table') {
+    return view.state.field(tableExpandField).has(tableExpandKeyOf(block));
+  }
   return false;
 };
 
@@ -3572,6 +3687,11 @@ const presentationMouseDownHandler = (event, view) => {
     return false;
   }
   const readOnly = isEditorReadOnly(view);
+  if (target.closest('.cm-image-widget-btn, .cm-math-widget-btn, .cm-table-widget-source-btn')) {
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
 
   const codeCopyWidget = target.closest(".cm-code-block-copy-widget");
   if (codeCopyWidget) {
@@ -3787,6 +3907,30 @@ const presentationClickHandler = (event, view) => {
   }
   const readOnly = isEditorReadOnly(view);
 
+  const sourceButton = target.closest('.cm-image-widget-btn, .cm-math-widget-btn, .cm-table-widget-source-btn');
+  if (sourceButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (readOnly) return true;
+    const type = sourceButton.hasAttribute('data-image-block-id') ? 'image'
+      : sourceButton.hasAttribute('data-math-block-id') ? 'math_block' : 'table';
+    const attribute = type === 'math_block' ? 'math' : type;
+    const blockId = sourceButton.getAttribute(`data-${attribute}-block-id`);
+    const fields = { image: imageExpandField, math_block: mathExpandField, table: tableExpandField };
+    const effects = { image: toggleImageExpandEffect, math_block: toggleMathExpandEffect, table: toggleTableExpandEffect };
+    if (type === 'table') flushActiveTableCellEditor(view, blockId);
+    const range = resolvePreviewBlockRangeById(previewDocumentOf(view), blockId, type);
+    if (!range) return true;
+    const anchor = viewportScrollEffect(view, range.from);
+    const main = view.state.selection.main;
+    const collapsing = view.state.field(fields[type]).has(blockId);
+    const selection = collapsing && main.from >= range.from && main.to <= range.to
+      ? { anchor: cursorOutsideRange(view.state.doc.length, range.from, range.to, 1) }
+      : undefined;
+    view.dispatch({ effects: [effects[type].of(blockId), ...anchor], selection });
+    return true;
+  }
+
   const codeCopyTrigger = target.closest(".cm-code-block-copy-trigger");
   if (codeCopyTrigger instanceof HTMLElement) {
     event.preventDefault();
@@ -3805,6 +3949,8 @@ const presentationClickHandler = (event, view) => {
       : "";
     void copyText(codeText).then((ok) => {
       showCodeBlockCopyFeedback(codeCopyButton, ok && Boolean(codeText));
+      const t = localeTextFor(view.state.facet(documentLocaleFacet));
+      window.dispatchEvent(new CustomEvent('app-toast', { detail: ok ? t('复制成功', 'Copied') : t('复制失败，请重试', 'Copy failed; try again') }));
     });
     return true;
   }
@@ -3864,65 +4010,6 @@ const presentationClickHandler = (event, view) => {
     return true;
   }
 
-  const imageBtn = target.closest(".cm-image-widget-btn");
-  if (imageBtn) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (readOnly) {
-      return true;
-    }
-    const blockId = imageBtn.getAttribute("data-image-block-id");
-    if (blockId) {
-      view.dispatch({
-        effects: toggleImageExpandEffect.of(blockId)
-      });
-      return true;
-    }
-  }
-
-  const mathBtn = target.closest(".cm-math-widget-btn");
-  if (mathBtn) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (readOnly) {
-      return true;
-    }
-    const blockId = mathBtn.getAttribute("data-math-block-id");
-    if (blockId) {
-      const blockRange = resolveMathBlockRangeById(view, blockId);
-      const isExpanded = view.state.field(mathExpandField).has(blockId);
-      const docLength = Number(view.state.doc.length || 0);
-      const selection = (
-        isExpanded && blockRange
-          ? {
-              anchor: resolveNearestVisibleCursorPos(
-                view,
-                cursorOutsideRange(docLength, blockRange.from, blockRange.to, -1),
-                -1
-              ),
-              head: resolveNearestVisibleCursorPos(
-                view,
-                cursorOutsideRange(docLength, blockRange.from, blockRange.to, -1),
-                -1
-              )
-            }
-          : null
-      );
-      const dispatchPayload = {
-        effects: toggleMathExpandEffect.of(blockId)
-      };
-      if (selection) {
-        dispatchPayload.selection = selection;
-        dispatchPayload.scrollIntoView = true;
-      }
-      view.dispatch(dispatchPayload);
-      if (selection) {
-        view.focus();
-      }
-      return true;
-    }
-  }
-
   const inlineMath = target.closest(".cm-inline-math-widget");
   if (inlineMath) {
     if (readOnly) {
@@ -3953,9 +4040,11 @@ const presentationClickHandler = (event, view) => {
 export const presentationExtensions = [
   presentationEnabledField,
   previewDocumentField,
+  documentReferencesField,
   imageExpandField,
   imageWidthField,
   mathExpandField,
+  tableExpandField,
   specialBlockNavigationKeymap,
   EditorView.domEventHandlers({
     contextmenu: presentationContextMenuHandler,
@@ -3964,7 +4053,5 @@ export const presentationExtensions = [
     focusout: presentationFocusOutHandler,
     click: presentationClickHandler
   }),
-  ViewPlugin.fromClass(BlockPresentationPlugin, {
-    decorations: (plugin) => plugin.decorations
-  })
+  presentationDecorationsField
 ];

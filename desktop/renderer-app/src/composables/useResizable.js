@@ -1,9 +1,12 @@
-﻿import { computed, ref } from "vue";
+﻿import { computed, ref, watch } from "vue";
 
 export const useResizable = () => {
   const sidebarWidth = ref(320);
   const editorPaneWidth = ref(560);
-  const displayWidth = ref(980);
+  let savedWidth = 980;
+  try { savedWidth = Number(localStorage.getItem('markvein.editor-width')) || 980; } catch {}
+  const displayWidth = ref(Math.max(520, Math.min(1160, savedWidth)));
+  watch(displayWidth, width => { try { localStorage.setItem('markvein.editor-width', String(width)); } catch {} });
   const editSplitRef = ref(null);
 
   const DEFAULT_DISPLAY_W = 980;

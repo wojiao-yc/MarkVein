@@ -56,6 +56,7 @@ const editingOfBlock = (block, specialBlock = null) => {
       sourceVisible: false,
       previewEditable: true,
       sourceEditable: true,
+      revealSourceWhenExpanded: true,
       hideSourceLines: true,
       keyboardNavigable: true
     };

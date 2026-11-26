@@ -1,122 +1,185 @@
+<div align="center">
+
+<img src="MarkVein.png" width="104" alt="MarkVein 图标" />
+
 # MarkVein
 
-首先，必须要说的是，该项目完全是一时兴起，想着看看在完全不编写代码的情况下vibe coding能否自己做出一个还算能用的markdown编辑器
+**让 Markdown 写作，看得见，也留得住。**
 
-MarkVein 是一个基于 Electron、Vue 3 和 CodeMirror 6 的桌面 Markdown 工作区应用。
+一个以本地文件为中心的所见即所得 Markdown 工作区。<br />
+写作、整理、演示与交付，在同一份文档里完成。
 
-它以本地 Markdown 文件作为唯一内容来源，适合写作、知识整理、演示稿编写，以及包含图片、数学公式、代码块、表格的文档编辑。
+<p>
+  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-5268ad?style=flat-square" />
+  <img alt="Electron 36" src="https://img.shields.io/badge/Electron-36-313844?style=flat-square" />
+  <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-347461?style=flat-square" />
+  <img alt="CodeMirror 6" src="https://img.shields.io/badge/CodeMirror-6-7056a3?style=flat-square" />
+  <img alt="实验性项目" src="https://img.shields.io/badge/status-experimental-697386?style=flat-square" />
+</p>
 
-## 功能概览
+[界面预览](#界面预览) · [功能](#从一个想法到一份完整文档) · [开始使用](#开始使用) · [项目缘起](#项目缘起一次跨越半年的-vibe-coding-实验) · [反馈问题](https://github.com/wojiao-yc/MarkVein/issues)
 
-- 本地工作区：直接读取和保存本地 `.md` 文件。
-- Markdown 编辑与展示一体化：支持编辑态、阅读态、演示态切换。
-- 富内容块支持：代码块、数学块、表格、图片、引用、列表、Wiki Link (仿obsidian)。
-- 工作区文件树：新建文件、新建文件夹、重命名、移动、删除、导入文件。
-- 内置终端：在桌面端直接打开本地终端会话。
-- 自动保存与 PDF 导出：文档变更会自动落盘，也支持导出 PDF(这个导出PDF效果很差)。
+</div>
 
-## 当前目录结构
+<br />
 
-- `MarkVein.png`
-  Electron 应用图标来源文件。
-- `desktop/main.cjs`
-  Electron 主进程，负责窗口、工作区文件读写、图片导入、终端 IPC 等能力。
-- `desktop/preload.cjs`
-  预加载桥接层，向前端暴露桌面能力。
-- `desktop/renderer-app`
-  前端源码目录，也是现在唯一保留的 renderer 源码入口。
-- `desktop/renderer-dist`
-  前端构建输出目录，由 `npm run build:renderer` 生成。
-- `desktop/package.json`
-  桌面端脚本、Electron Builder 配置、应用命名与打包配置。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png" />
+  <img src="docs/images/workspace-light.png" alt="MarkVein 实际界面：本地文件树、Markdown 文档、公式、表格与章节大纲" width="100%" />
+</picture>
 
+## 从一个想法，到一份完整文档
 
+MarkVein 直接读写本地 `.md` 文件。你可以从普通文字开始，逐步加入表格、图片、公式、代码与文档链接，再将内容整理成适合阅读、演示或分享的成品。
 
-## 本地开发
+| 写下与组织 | 阅读与交付 |
+| :--- | :--- |
+| **所见即所得编辑**：预览中直接编辑，随时切回 Markdown 源码 | **三种模式**：源码、预览、展示，覆盖写作与演示 |
+| **多标签与分屏**：拖动标签建立左右、上下及嵌套分屏，也能移到新窗口 | **章节大纲**：跟随当前文档导航，拖动标题可移动整章及子章节 |
+| **本地工作区**：文件树、文件夹管理、自动保存与多窗口冲突处理 | **文档连接**：Wiki Link 与反向链接；可在设置中隐藏反向链接栏 |
+| **丰富内容**：代码高亮、KaTeX 公式、图片、表格、列表与引用 | **编号与引用**：图、表、公式自动编号，文内引用随重排更新 |
+| **表格粘贴**：从 Excel 或网页粘贴，预览后转换或覆盖单元格区域 | **文档检查**：检查资源、引用和 Markdown，预览修改后再确认修复 |
+| **内容导入**：智能粘贴、浏览器扩展采集与 Markdown 转换预览 | **导出分享**：分页预览、PDF 与内嵌图片、字体和附件的独立 HTML |
 
-在 `desktop` 目录执行：
+另外，应用提供六套内置主题、自定义强调色、正文与代码字体、编辑宽度、中英文界面，以及基于本地 PTY 的内置终端。
+
+## 界面预览
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/workspace-light.png" alt="素白主题的 Markdown 编辑界面" /></td>
+    <td width="50%"><img src="docs/images/workspace-dark.png" alt="石墨主题的 Markdown 编辑界面" /></td>
+  </tr>
+  <tr>
+    <td align="center">素白 · 清晰、轻盈的日常写作</td>
+    <td align="center">石墨 · 炭灰底色与柔和的蓝灰强调</td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>查看多文档分屏</strong></summary>
+
+<br />
+<img src="docs/images/workspace-split.png" alt="MarkVein 左右分屏：同时编辑两份本地 Markdown 文档" width="100%" />
+
+右键标签可关闭、左右分屏、上下分屏或移到新窗口。也可以将标签拖到编辑区边缘建立分屏，拖到其他标签栏移动文档，拖动分界线调整比例。
+
+</details>
+
+## 开始使用
+
+当前仓库提供源码，Windows x64 是现有的安装包目标。你可以本地运行，也可以按下方步骤打包后分享给朋友试用。
+
+### 本地开发
+
+准备 Node.js 20 或更新的受支持版本、npm 和 Git，在 PowerShell 中执行：
 
 ```powershell
-cd \PATH\desktop
+git clone https://github.com/wojiao-yc/MarkVein.git
+cd MarkVein/desktop
 npm install
 npm run dev
 ```
 
-说明：
+`npm run dev` 会同时启动 Vite 与 Electron。应用默认在系统「文档」目录中创建 `MarkVein-Workspace`，也可以切换到自己的工作区。
 
-- `npm run dev` 会同时启动 Vite 前端开发服务器和 Electron 桌面窗口。
-- 前端源码位于 `desktop/renderer-app`。
-- Electron 主进程入口为 `desktop/main.cjs`。
+首次安装依赖需要联网。内置终端依赖原生模块 `node-pty`；若安装过程提示本地编译失败，请按报错补齐对应的原生构建环境。
 
-## 构建前端
+### 打包成 Windows EXE
 
-如果只想生成前端资源，可以执行：
+在 `desktop` 目录中运行：
 
 ```powershell
-cd \PATH\desktop
-npm run build:renderer
+npm run pack:win
 ```
 
-构建结果会输出到 `desktop/renderer-dist`。
+安装包输出到：
 
-## 打包桌面应用
+```text
+desktop/dist/MarkVein-0.1.0-setup.exe
+```
+
+将这个安装包发给试用者即可；对方无需安装 Node.js 或下载源码。
+
+需要免安装目录时，运行 `npm run pack:dir`，将生成的 `desktop/dist/win-unpacked` **整个文件夹**压缩后分享，解压后运行 `MarkVein.exe`。首次打包可能下载 Electron 与打包工具。
+
+### 第一次写作
+
+1. 在文件树中新建 Markdown 文件，或打开已有文档。
+2. 使用顶部 **＋** 打开新标签，将标签拖到编辑区边缘建立分屏。
+3. 在右侧大纲中跳转章节；在源码、预览、展示模式间切换。
+4. 在 **设置 → 文档工具** 检查内容，在 **设置 → 通用 → 文档导出** 预览分页并导出。
+
+浏览器采集需要额外加载仓库附带的 Chrome / Edge 扩展，首次连接步骤见[浏览器导入说明](desktop/browser-extension/README.md)。
+
+## 项目缘起：一次跨越半年的 Vibe Coding 实验
+
+这是我在 **2025 年底**一时兴起做的项目。最初的想法很简单：**如果完全不亲自写代码，只靠纯 vibe coding，能不能做出一个所见即所得的 Markdown 编辑器？**
+
+一开始，功能确实一点点长了出来。但随着项目越来越复杂，当时的 AI 逐渐难以掌控整个工程。一些真正影响体验的问题始终改不好，尤其是垂直结构渲染时的跳变：展开内容、切换源码或滚动文档，画面就可能突然跳一下。反复尝试后，这些重要的 bug 成了项目继续往前走的坎。
+
+**结果仅仅半年过去，再回来看，同样的问题，AI 已经能轻松解决了。**
+
+这种前后对比，比任何能力介绍都直观。曾经卡住整个项目的难题，再遇到时，有种《一拳超人》里那句台词的感觉：
+
+> **「借过一下。」**
+
+<p align="center">
+  <img src="docs/images/one-punch-man-excuse-me.jpg" width="460" alt="《一拳超人》漫画片段：饿狼以“我也借过一下”的台词回应对手" /><br />
+  <sub>“我也借过一下。”——《一拳超人》漫画片段，原作 ONE、作画村田雄介。<a href="https://www.sohu.com/a/516874809_119620">图片出处</a>，版权归原权利人所有。</sub>
+</p>
+
+MarkVein 也因此成为了我观察 AI 编程能力变化的一份记录。欢迎试用，也欢迎带着具体问题来交流。
+
+## 开发与验证
+
+前端使用 **Vue 3 + CodeMirror 6 + Vite**，桌面能力由 **Electron** 提供；公式使用 **KaTeX**，终端使用 **xterm + node-pty**。
+
+```text
+MarkVein/
+├── docs/images/                  # README 实际界面与配图
+└── desktop/
+    ├── main.cjs                  # 桌面窗口、工作区与本地能力
+    ├── preload.cjs               # 桌面通信桥接
+    ├── editor-windows.cjs        # 多窗口与文件版本协调
+    ├── document-export.cjs       # PDF、资源读取与导出
+    ├── browser-extension/        # 浏览器内容采集扩展
+    ├── renderer-app/src/         # 编辑器、界面、主题与导出排版
+    ├── renderer-app/tests/       # 浏览器界面回归
+    └── tests/                    # Electron 与后端回归
+```
 
 在 `desktop` 目录执行：
 
 ```powershell
-cd \PATH\desktop
-npm install
-npm run pack:win
+# 单元测试
+node --test renderer-app/src/editor/__tests__/*.test.js tests/*.test.cjs
+
+# 实际 Electron 界面回归，建议逐项运行
+node tests/run-editor-workspace.cjs
+node tests/run-document-tools.cjs
+npm run test:rendering
+npm run test:export
+
+# 生产构建
+npm run build:renderer
 ```
 
-打包完成后，安装包会生成在 `desktop/dist/` 下。
-当前配置会使用以下品牌信息：
+界面回归使用隔离工作区与隐藏窗口，结果和截图写入被 Git 忽略的 `desktop/.rendering-test/`。覆盖内容包括长文滚动、特殊内容展开、源码往返、表格操作、分屏、多窗口保存、文档工具与导出。
 
-- 应用名称：`MarkVein`
-- Electron `appId`：`com.markvein.desktop`
-- Windows 可执行文件名：`MarkVein`
-- 图标文件：`MarkVein.png`
+| 进一步了解 | 文档 |
+| :--- | :--- |
+| 标签、分屏与多窗口 | [编辑工作区](desktop/EDITOR-WORKSPACE.md) |
+| PDF、分页与离线 HTML | [文档导出](desktop/EXPORT.md) |
+| 表格粘贴、章节整理与内容检查 | [文档工具](desktop/DOCUMENT-TOOLS.md) |
+| 主题、字体与界面偏好 | [设置说明](desktop/SETTINGS.md) |
+| 采集网页内容与 AI 回答 | [浏览器导入](desktop/browser-extension/README.md) |
+| 渲染稳定性与维护约束 | [测试说明](desktop/tests/README.md) |
 
-默认安装包名称格式为：
+## 试用与反馈
 
-```text
-MarkVein-0.1.0-setup.exe
-```
+这是一个持续迭代的实验性项目，欢迎通过 [Issues](https://github.com/wojiao-yc/MarkVein/issues) 反馈体验。请尽量附上复现步骤、使用模式和主题，以及能复现问题的最小 Markdown 示例或截图。
 
-如果你只想先生成未安装版目录，可以使用：
+## 致谢
 
-```powershell
-cd D:\python\project\Homepage\YC-Doc\desktop
-npm run pack:dir
-```
-
-补充说明：
-
-- 首次安装后，应用默认会在“文档”目录下创建 `MarkVein-Workspace` 作为默认工作区。
-- 如果安装包没有做代码签名，其他 Windows 电脑上可能会出现 SmartScreen 安全提示，这是未签名桌面应用的常见现象。
-
-## 使用方式
-
-### 1. 打开应用
-
-启动 MarkVein 后，应用会自动加载当前工作区。
-
-### 2. 选择或切换工作区
-
-- 可以在左侧文件区管理工作区文件。
-- 可以切换工作区根目录。
-- 默认工作区路径通常位于用户“文档”目录下的 `MarkVein-Workspace`。
-
-### 3. 新建 Markdown 文件
-
-- 在左侧文件树中创建新文件或新文件夹。
-- 选择 `.md` 文件后，编辑器会直接读取并显示其内容。
-
-### 4. 编辑内容
-
-- 支持普通 Markdown 语法。
-- 支持图片、表格、数学公式、代码块等内容块。
-- 文档内容会按照 Markdown 文件直接保存。
-
-
-
+感谢 Electron、Vue、CodeMirror、KaTeX、Marked、Prism、xterm、node-pty、pdf-lib 等项目。离线导出所用 Noto Sans SC 字体的来源与授权见[字体说明](desktop/renderer-app/public/export-fonts/README.md)及[字体许可证](desktop/renderer-app/public/export-fonts/OFL.txt)。

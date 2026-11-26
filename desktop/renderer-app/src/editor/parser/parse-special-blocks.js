@@ -1,4 +1,5 @@
 import { parseImageLine } from "./parse-image.js";
+import { splitMarkdownTableCells } from '../runtime/table-model.js';
 
 const BLOCK_TYPES = Object.freeze({
   IMAGE: "image",
@@ -98,13 +99,7 @@ export const normalizeCodeLanguage = (valueInput = "") => {
   return normalized;
 };
 
-const splitTableCells = (lineTextInput = "") =>
-  String(lineTextInput || "")
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => String(cell || "").trim());
+const splitTableCells = splitMarkdownTableCells;
 
 const isPipeWrappedTableLine = (lineTextInput = "") => /^\s*\|.*\|\s*$/.test(String(lineTextInput || ""));
 
@@ -123,7 +118,7 @@ const isTableHeaderLine = (lineTextInput = "") => {
     return false;
   }
   const cells = splitTableCells(trimmed);
-  return cells.length >= 2;
+  return cells.length >= 1;
 };
 
 const isTableBodyLine = (lineTextInput = "", expectedColumnCount = 0) => {
@@ -492,5 +487,11 @@ export const remapSpecialBlockStateKey = (keyInput = "", changes = null) => {
     return key;
   }
 
-  return `${type}:${changes.mapPos(from, -1)}`;
+  // Insertion exactly before a block moves that block to the right. Replacing
+  // its source, however, keeps its identity at the start of the replacement.
+  let association = -1;
+  changes.iterChangedRanges?.((fromA, toA) => {
+    if (fromA === from && toA === from) association = 1;
+  });
+  return `${type}:${changes.mapPos(from, association)}`;
 };

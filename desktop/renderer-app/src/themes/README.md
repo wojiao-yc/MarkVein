@@ -21,8 +21,8 @@ Each theme folder should define CSS custom properties on a theme scope:
   Built-in dark theme overrides.
 - `paper-amber/`
   Built-in warm paper theme overrides.
-- `theme-template/`
-  Copy this folder to start a new built-in theme.
+- `mist-pine/`, `ink-tide/`, `violet-mist/`
+  Cool green light, deep navy dark, and lavender serif themes.
 - `*/meta.js`
   Theme metadata used by settings and runtime selection.
 
@@ -35,12 +35,16 @@ Each theme folder should define CSS custom properties on a theme scope:
 
 ## Adding A Theme
 
-1. Copy `theme-template/` to `your-theme-id/`.
+1. Copy a built-in theme with the desired base mode to `your-theme-id/`.
 2. Rename the selector in `index.css` to `#app[data-theme="your-theme-id"]`.
 3. Add a `meta.js` file in the same folder.
 4. Override the tokens you care about.
 
 Built-in theme CSS and metadata are auto-discovered. You no longer need to edit `src/main.js` or `src/themes/registry.js` when adding a theme.
+
+Metadata supports `labelZh`, `descriptionZh`, and a `preview` object with `bg`, `soft`, `text`, `accent`, and `font` for the settings thumbnail. Keep it consistent with actual theme tokens. Include an `xtermTheme` for terminal content. All built-in themes allow custom accents.
+
+User typography selections override `--yc-font-body`, `--yc-font-heading`, and `--yc-font-code` without changing UI typography. Code blocks and inline code must consume `--yc-font-code`; reserve `--yc-font-mono` for other interface/source metadata. Choosing “Theme default” removes these overrides.
 
 ## Scope
 

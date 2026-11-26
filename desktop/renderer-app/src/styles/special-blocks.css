@@ -72,7 +72,8 @@
 .yc-editor-host .cm-image-widget {
   --yc-image-width: auto;
   display: block;
-  margin: 6px 0;
+  margin: 0;
+  padding: 6px 0;
   width: fit-content;
   max-width: 100%;
   position: relative;
@@ -169,82 +170,6 @@
   border-radius: 4px;
 }
 
-.yc-editor-host .cm-line.cm-block-image-source-hidden {
-  height: 0 !important;
-  min-height: 0 !important;
-  line-height: 0 !important;
-  font-size: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-  pointer-events: none;
-}
-
-.yc-editor-host .cm-line.cm-block-image-source-anchor {
-  background: transparent !important;
-  box-shadow: none !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border: 0 !important;
-}
-
-.yc-editor-host .cm-line.cm-block-math-source-hidden {
-  height: 0 !important;
-  min-height: 0 !important;
-  line-height: 0 !important;
-  font-size: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-  pointer-events: none;
-}
-
-.yc-editor-host .cm-line.cm-block-math-source-anchor {
-  background: transparent !important;
-  box-shadow: none !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border: 0 !important;
-}
-
-.yc-editor-host .cm-line.cm-block-table-source-anchor {
-  background: transparent !important;
-  box-shadow: none !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border: 0 !important;
-}
-
-.yc-editor-host .cm-line.cm-block-table-source-hidden {
-  height: 0 !important;
-  min-height: 0 !important;
-  line-height: 0 !important;
-  font-size: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-  pointer-events: none;
-}
-
-.yc-editor-host .cm-line.cm-block-heading-subtitle-hidden {
-  height: 0 !important;
-  min-height: 0 !important;
-  line-height: 0 !important;
-  font-size: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-  pointer-events: none;
-}
-
 .yc-editor-host .cm-line.cm-block-math-block.cm-block-source-visible {
   background: transparent !important;
   box-shadow: none !important;
@@ -263,8 +188,8 @@
 .yc-editor-host .cm-math-widget {
   display: block;
   position: relative;
-  margin: 6px 0;
-  padding-right: 90px;
+  margin: 0;
+  padding: 6px 90px 6px 0;
 }
 
 .yc-editor-host .cm-math-widget::before {
@@ -328,7 +253,8 @@
   --yc-table-highlight-radius: 3px;
   display: block;
   position: relative;
-  margin: 6px 0;
+  margin: 0;
+  padding: 6px 0;
   overflow: visible;
 }
 
@@ -340,6 +266,30 @@
     var(--yc-table-gutter-right)
     var(--yc-table-gutter-bottom)
     var(--yc-table-gutter-left);
+}
+
+.yc-editor-host .cm-table-widget-source-btn {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  z-index: 2;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: 600 12px/1.2 var(--yc-font-widget-mono);
+  color: var(--yc-math-widget-btn-color);
+  background: var(--yc-math-widget-btn-bg);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.yc-editor-host .cm-table-widget:hover .cm-table-widget-source-btn,
+.yc-editor-host .cm-table-widget-source-btn:focus-visible {
+  opacity: 1;
+}
+
+.yc-editor-shell.is-readonly .cm-table-widget-source-btn {
+  display: none;
 }
 
 .yc-editor-host .cm-table-widget-table {
@@ -560,10 +510,10 @@
   opacity: 1;
 }
 
-.yc-editor-host .cm-table-widget-table tbody tr:hover .cm-table-widget-row-handle,
-.yc-editor-host .cm-table-widget-table tbody tr:focus-within .cm-table-widget-row-handle,
-.yc-editor-host .cm-table-widget-table tbody tr.is-drag-source .cm-table-widget-row-handle,
-.yc-editor-host .cm-table-widget-table tbody tr.is-handle-selected-row .cm-table-widget-row-handle,
+.yc-editor-host .cm-table-widget-table tr:hover .cm-table-widget-row-handle,
+.yc-editor-host .cm-table-widget-table tr:focus-within .cm-table-widget-row-handle,
+.yc-editor-host .cm-table-widget-table tr.is-drag-source .cm-table-widget-row-handle,
+.yc-editor-host .cm-table-widget-table tr.is-handle-selected-row .cm-table-widget-row-handle,
 .yc-editor-host .cm-table-widget-row-handle:hover,
 .yc-editor-host .cm-table-widget-row-handle.is-selected-handle,
 .yc-editor-host .cm-table-widget-table thead th:hover .cm-table-widget-col-handle,
@@ -589,18 +539,18 @@
   opacity: 0.78;
 }
 
-.yc-editor-host .cm-table-widget-table tbody tr.is-drag-source td,
-.yc-editor-host .cm-table-widget-table tbody tr.is-handle-selected-row td {
+.yc-editor-host .cm-table-widget-table tr.is-drag-source > :is(th, td),
+.yc-editor-host .cm-table-widget-table tr.is-handle-selected-row > :is(th, td) {
   background: var(--yc-table-highlight-bg);
 }
 
-.yc-editor-host .cm-table-widget-table tbody tr.is-drag-source td,
-.yc-editor-host .cm-table-widget-table tbody tr.is-handle-selected-row td {
+.yc-editor-host .cm-table-widget-table tr.is-drag-source > :is(th, td),
+.yc-editor-host .cm-table-widget-table tr.is-handle-selected-row > :is(th, td) {
   box-shadow: inset 0 2px 0 var(--yc-table-highlight-color), inset 0 -2px 0 var(--yc-table-highlight-color);
 }
 
-.yc-editor-host .cm-table-widget-table tbody tr.is-drag-source td:first-child,
-.yc-editor-host .cm-table-widget-table tbody tr.is-handle-selected-row td:first-child {
+.yc-editor-host .cm-table-widget-table tr.is-drag-source > :is(th, td):first-child,
+.yc-editor-host .cm-table-widget-table tr.is-handle-selected-row > :is(th, td):first-child {
   box-shadow:
     inset 2px 0 0 var(--yc-table-highlight-color),
     inset 0 2px 0 var(--yc-table-highlight-color),
@@ -609,8 +559,8 @@
   border-bottom-left-radius: var(--yc-table-highlight-radius);
 }
 
-.yc-editor-host .cm-table-widget-table tbody tr.is-drag-source td:last-child,
-.yc-editor-host .cm-table-widget-table tbody tr.is-handle-selected-row td:last-child {
+.yc-editor-host .cm-table-widget-table tr.is-drag-source > :is(th, td):last-child,
+.yc-editor-host .cm-table-widget-table tr.is-handle-selected-row > :is(th, td):last-child {
   box-shadow:
     inset -2px 0 0 var(--yc-table-highlight-color),
     inset 0 2px 0 var(--yc-table-highlight-color),
@@ -747,3 +697,5 @@
 .yc-editor-shell.is-readonly .yc-editor-host [data-table-edit='true'] {
   cursor: default;
 }
+.cm-document-reference { color: var(--theme-accent, #b85b28); font-size: .92em; cursor: pointer; }
+.cm-document-reference.is-unresolved { color: #c33; text-decoration: underline wavy; }

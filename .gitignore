@@ -4,3 +4,4 @@ desktop/renderer-dist/
 desktop/renderer-app/node_modules/
 desktop/renderer-app/dist/
 desktop/renderer-app/.vite/
+desktop/.rendering-test/

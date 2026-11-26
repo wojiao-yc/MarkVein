@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -49,18 +47,6 @@ body {
   z-index: 55;
 }
 
-.app-chrome-bar::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--yc-border-contrast);
-  pointer-events: none;
-  z-index: 0;
-}
-
 .app-chrome-no-drag {
   display: flex;
   align-items: center;
@@ -89,6 +75,7 @@ body {
 }
 
 .editor-chrome-tabs-wrap {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
@@ -289,6 +276,7 @@ body {
 }
 
 .app-root-shell {
+  --yc-layout-divider: color-mix(in srgb, var(--yc-border-contrast) 50%, transparent);
   background: var(--yc-bg-app);
   color: var(--yc-text-primary);
 }
@@ -1818,51 +1806,54 @@ body {
 
 .mode-switch-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.mode-switch-divider {
-  width: 1px;
-  align-self: center;
-  height: calc(100% - 16px);
-  background: color-mix(in srgb, var(--yc-border-strong) 86%, transparent);
+  gap: 8px;
 }
 
 .mode-switch-btn {
-  min-height: 24px;
-  padding: 6px 10px 5px;
+  position: relative;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 4px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: transparent;
   color: var(--yc-text-muted);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  cursor: pointer;
+  transition: color 0.16s ease;
 }
 
-.mode-switch-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--yc-bg-hover) 82%, var(--yc-bg-panel));
-  color: var(--yc-text-primary);
+.mode-switch-btn::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 0.16s ease;
 }
+
+.mode-switch-btn:hover:not(:disabled) { color: var(--yc-accent-strong); }
+.mode-switch-btn:hover:not(:disabled)::after { opacity: 0.3; }
 
 .mode-switch-btn.is-active {
-  background: var(--yc-mode-switch-active-bg, color-mix(in srgb, var(--yc-accent-soft) 66%, var(--yc-bg-panel)));
   color: var(--yc-mode-switch-active-text, var(--yc-accent-strong));
-  box-shadow: var(--yc-mode-switch-active-shadow, none);
 }
+
+.mode-switch-btn.is-active::after { opacity: 1; }
+.mode-switch-btn.is-active:hover:not(:disabled)::after { opacity: 1; }
+.mode-switch-btn:focus-visible { outline: 2px solid var(--yc-accent); outline-offset: -2px; }
 
 .mode-switch-btn:disabled {
   opacity: 0.42;
@@ -1876,7 +1867,8 @@ body {
 }
 
 .mode-switch-label {
-  line-height: 1;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
 @media (max-width: 980px) {
@@ -2200,33 +2192,35 @@ body {
 }
 
 .sidebar-resize-handle {
-  width: 8px;
+  width: 0;
   cursor: col-resize;
   position: relative;
-  background: var(--yc-handle-idle-bg);
-  transition: background-color 0.12s ease, width 0.12s ease;
-}
-
-.sidebar-resize-handle:hover {
-  background: var(--yc-handle-idle-bg);
+  z-index: 25;
+  overflow: visible;
 }
 
 .sidebar-resize-line {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
-  width: 1px;
-  transform: translateX(-50%);
+  left: -4px;
+  width: 8px;
   background: transparent;
-  transition: background-color 0.12s ease, width 0.12s ease;
 }
 
-.sidebar-resize-handle.is-dragging {
-  background: var(--yc-handle-hover);
+.sidebar-resize-line::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 calc(50% - .5px);
+  width: 1px;
+  background: var(--yc-layout-divider);
+  pointer-events: none;
+  transition: background-color .12s ease, width .12s ease, left .12s ease;
 }
 
-.sidebar-resize-handle.is-dragging .sidebar-resize-line {
+.sidebar-resize-handle:hover .sidebar-resize-line::after,
+.sidebar-resize-handle.is-dragging .sidebar-resize-line::after {
+  left: calc(50% - 1px);
   width: 2px;
   background: var(--yc-accent);
 }
@@ -3108,10 +3102,28 @@ body {
 }
 
 .header-meta-title.is-single-line {
-  display: inline-flex;
-  align-items: center;
   min-height: 1.4em;
 }
+
+.presentation-heading {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  line-height: 1.5;
+  /* Italic ink extends past its advance width. Keep it, accents and tall math
+     inside the clip while still ellipsizing headings that exceed the column. */
+  padding: 0.18em 0.45em 0.18em 0.2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presentation-heading em, .presentation-heading i { font-style: italic; }
+.presentation-heading strong, .presentation-heading b { font-weight: 700; }
+.presentation-heading code { font-family: var(--yc-font-code); font-size: 0.9em; }
+.presentation-heading mark { background: var(--yc-accent-soft); color: inherit; }
+.presentation-heading .katex { font-size: 1em; }
 
 .header-meta-dot {
   color: var(--yc-header-dot-color);
@@ -3928,14 +3940,6 @@ body {
 .dark-ui .sidebar-collapse-btn:hover {
   color: var(--yc-chrome-sidebar-toggle-hover-text);
   background: var(--yc-chrome-sidebar-toggle-hover-bg);
-}
-
-.dark-ui .sidebar-resize-handle:hover {
-  background: var(--yc-handle-idle-bg);
-}
-
-.dark-ui .sidebar-resize-line {
-  background: transparent;
 }
 
 .dark-ui .sidebar-resize-handle.is-hidden .sidebar-resize-line {

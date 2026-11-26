@@ -246,6 +246,8 @@ const collectHeadingOutline = (rawMarkdown) => {
 };
 
 export const useMarkdownDocument = ({
+  workspace,
+  localeText = (zh, en) => en,
   isEditMode,
   desktopDataBridge,
   isDesktopStorage,
@@ -253,12 +255,12 @@ export const useMarkdownDocument = ({
   showToast,
   focusStepInEditMode
 }) => {
-  const activeMarkdownRelPath = ref("");
-  const documentMarkdown = ref("");
+  const activeMarkdownRelPath = workspace?.activeMarkdownRelPath || ref("");
+  const documentMarkdown = workspace?.documentMarkdown || ref("");
   const markdownHydrating = ref(false);
-  const saveStatus = ref("idle");
-  const lastSavedAt = ref(0);
-  const lastSaveError = ref("");
+  const saveStatus = workspace?.saveStatus || ref("idle");
+  const lastSavedAt = workspace?.lastSavedAt || ref(0);
+  const lastSaveError = workspace?.lastSaveError || ref("");
   const steps = ref(createBlankSteps());
   const currentId = ref(steps.value[0]?.id ?? 1);
   const activeStep = computed(
@@ -270,7 +272,8 @@ export const useMarkdownDocument = ({
   const isFirstStep = computed(() => currentStepIndex.value <= 0);
   const isLastStep = computed(() => currentStepIndex.value >= Math.max(0, steps.value.length - 1));
 
-  let markdownSaveTimer = null;
+  const markdownSaveTimers = new Map();
+  const pendingWrites = new Map();
   const lastSavedMarkdownByPath = new Map();
 
   const isSingleBlankStepList = (list) =>
@@ -419,7 +422,7 @@ export const useMarkdownDocument = ({
     if (snapshot === null) {
       return true;
     }
-    return snapshot !== normalizeMarkdownDocument(content);
+    return pendingWrites.has(relPath) || snapshot !== normalizeMarkdownDocument(content);
   };
 
   const writeActiveMarkdownNow = async (
@@ -428,32 +431,55 @@ export const useMarkdownDocument = ({
     { force = false } = {}
   ) => {
     const relPath = normalizeRelPath(targetRelPath);
-    if (!isDesktopStorage || !canWorkspaceFileIO || !relPath || markdownHydrating.value) {
+    if (!isDesktopStorage || !canWorkspaceFileIO || !relPath) {
       return false;
     }
+    const doc = workspace?.findDocument(relPath);
+    const status = (name, value) => {
+      if (doc) doc[name] = value;
+      else if (activeMarkdownRelPath.value === relPath) ({ saveStatus, lastSavedAt, lastSaveError })[name].value = value;
+    };
     try {
       const content = normalizeMarkdownDocument(sourceMarkdown);
-      if (!force && !isMarkdownDirty(relPath, content)) {
-        return false;
+      // Serialize writes to a given path: a slow earlier save cannot finish
+      // after a newer edit and replace it on disk.
+      const previous = pendingWrites.get(relPath);
+      let finish;
+      const pending = new Promise(resolve => { finish = resolve; });
+      pendingWrites.set(relPath, pending);
+      await previous;
+      try {
+        if (!force && getPathSnapshot(relPath) === content) {
+          return false;
+        }
+        status('saveStatus', 'saving');
+        status('lastSaveError', '');
+        const result = await desktopDataBridge.writeWorkspaceFile({
+          relPath,
+          content,
+          expectedContent: getPathSnapshot(relPath)
+        });
+        if (!result?.ok) {
+          if (result?.error === 'document_changed_in_another_window') {
+            if (doc) doc.externalContent = String(result.currentContent ?? doc.externalContent ?? '');
+            throw new Error(localeText('另一窗口已修改此文档，编辑已保留。按 Ctrl+S 比较并选择要保存的版本。', 'Another window changed this document. Edits are retained. Press Ctrl+S to compare and choose a version.'));
+          }
+          throw new Error(String(result?.error || "write_workspace_file_failed"));
+        }
+        setPathSnapshot(relPath, content);
+        if (doc) doc.externalContent = null;
+        status('lastSavedAt', Date.now());
+        status('saveStatus', doc && normalizeMarkdownDocument(doc.content) !== content ? 'pending' : 'saved');
+        return true;
+      } finally {
+        finish();
+        if (pendingWrites.get(relPath) === pending) pendingWrites.delete(relPath);
       }
-      saveStatus.value = "saving";
-      lastSaveError.value = "";
-      const result = await desktopDataBridge.writeWorkspaceFile({
-        relPath,
-        content
-      });
-      if (!result?.ok) {
-        throw new Error(String(result?.error || "write_workspace_file_failed"));
-      }
-      setPathSnapshot(relPath, content);
-      lastSavedAt.value = Date.now();
-      saveStatus.value = "saved";
-      return true;
     } catch (error) {
       const errorMessage = String(error?.message || error || "unknown_error");
-      saveStatus.value = "error";
-      lastSaveError.value = errorMessage;
-      showToast(`Save markdown failed: ${errorMessage}`);
+      status('saveStatus', 'error');
+      status('lastSaveError', errorMessage);
+      showToast(localeText(`保存失败：${errorMessage}`, `Save failed: ${errorMessage}`));
       return false;
     }
   };
@@ -464,34 +490,31 @@ export const useMarkdownDocument = ({
     options = {}
   ) => writeActiveMarkdownNow(targetRelPath, sourceMarkdown, options);
 
-  const scheduleActiveMarkdownSave = () => {
-    if (!activeMarkdownRelPath.value || markdownHydrating.value || !isMarkdownDirty()) {
+  const scheduleActiveMarkdownSave = (doc = workspace?.activeDocument.value) => {
+    const path = doc?.relPath || activeMarkdownRelPath.value;
+    const content = doc ? doc.content : documentMarkdown.value;
+    if (!path || !isMarkdownDirty(path, content)) {
       return;
     }
-    if (markdownSaveTimer) {
-      clearTimeout(markdownSaveTimer);
-    }
-    markdownSaveTimer = setTimeout(() => {
-      markdownSaveTimer = null;
-      void saveMarkdown();
-    }, MARKDOWN_SAVE_DELAY_MS);
+    clearTimeout(markdownSaveTimers.get(path));
+    markdownSaveTimers.set(path, setTimeout(() => {
+      markdownSaveTimers.delete(path);
+      void saveMarkdown(path, doc ? doc.content : content);
+    }, MARKDOWN_SAVE_DELAY_MS));
   };
 
-  const clearScheduledMarkdownSave = () => {
-    if (!markdownSaveTimer) {
-      return;
-    }
-    clearTimeout(markdownSaveTimer);
-    markdownSaveTimer = null;
+  const clearScheduledMarkdownSave = (path = activeMarkdownRelPath.value) => {
+    clearTimeout(markdownSaveTimers.get(path));
+    markdownSaveTimers.delete(path);
   };
 
   const flushPendingMarkdownSave = async (targetRelPath = activeMarkdownRelPath.value) => {
     const relPath = normalizeRelPath(targetRelPath);
-    if (!relPath || markdownHydrating.value) {
+    if (!relPath || (workspace && !workspace.findDocument(relPath))) {
       return;
     }
-    clearScheduledMarkdownSave();
-    await saveMarkdown(relPath);
+    clearScheduledMarkdownSave(relPath);
+    await saveMarkdown(relPath, workspace?.findDocument(relPath)?.content ?? documentMarkdown.value);
   };
 
   const persistActiveMarkdownBeforeSwitch = async (targetRelPath = "") => {
@@ -501,10 +524,10 @@ export const useMarkdownDocument = ({
       clearScheduledMarkdownSave();
       return;
     }
-    if (!markdownSaveTimer && currentRelPath === nextRelPath && !isMarkdownDirty(currentRelPath)) {
+    if (!markdownSaveTimers.has(currentRelPath) && currentRelPath === nextRelPath && !isMarkdownDirty(currentRelPath)) {
       return;
     }
-    if (!markdownSaveTimer && !isMarkdownDirty(currentRelPath)) {
+    if (!markdownSaveTimers.has(currentRelPath) && !isMarkdownDirty(currentRelPath)) {
       return;
     }
     await flushPendingMarkdownSave(currentRelPath);
@@ -557,7 +580,7 @@ export const useMarkdownDocument = ({
     return true;
   };
 
-  const loadMarkdownFile = async (relPath, showSuccessToast = false) => {
+  const loadMarkdownFile = async (relPath, showSuccessToast = false, targetPane = workspace?.activePane.value) => {
     if (!isDesktopStorage || !canWorkspaceFileIO) {
       return false;
     }
@@ -565,9 +588,21 @@ export const useMarkdownDocument = ({
     if (!targetRelPath) {
       return false;
     }
-    await persistActiveMarkdownBeforeSwitch(targetRelPath);
-    markdownHydrating.value = true;
+    const pane = targetPane;
+    const version = pane ? ++pane.loadVersion : 0;
+    const previousDoc = pane?.document, previousText = previousDoc?.content;
+    if (pane?.document.relPath) await flushPendingMarkdownSave(pane.document.relPath);
+    else if (!workspace) await persistActiveMarkdownBeforeSwitch(targetRelPath);
     try {
+      let doc = workspace?.findDocument(targetRelPath);
+      const cachedText = doc?.content;
+      const inUse = candidate => workspace?.panes.value.some(p => p.document === candidate);
+      if (doc && (inUse(doc) || isMarkdownDirty(targetRelPath, doc.content))) {
+        if (pane.loadVersion !== version || !workspace.panes.value.includes(pane)) return false;
+        if (pane.document !== previousDoc || previousDoc.content !== previousText) return false;
+        pane.document = doc;
+        return true;
+      }
       const result = await desktopDataBridge.readWorkspaceFile({
         relPath: targetRelPath
       });
@@ -585,8 +620,28 @@ export const useMarkdownDocument = ({
         return false;
       }
       const rawMarkdown = normalizeMarkdownDocument(result.content || "");
-      loadMarkdown(rawMarkdown, { markAsSaved: true, relPath: targetRelPath });
-      activeMarkdownRelPath.value = targetRelPath;
+      if (workspace) {
+        if (pane.loadVersion !== version || !workspace.panes.value.includes(pane)) return false;
+        // Typing while a file is loading cancels the navigation, preserving the
+        // user's new text and the original target pane.
+        if (pane.document !== previousDoc || previousDoc.content !== previousText) return false;
+        doc = workspace.findDocument(targetRelPath);
+        if (!doc) {
+          doc = workspace.createDocument(targetRelPath, rawMarkdown);
+          setPathSnapshot(targetRelPath, rawMarkdown);
+          doc.saveStatus = 'saved';
+        } else if (doc.content === cachedText && !inUse(doc) && !isMarkdownDirty(targetRelPath, doc.content)) {
+          // A closed document may have changed in another app. Only refresh a
+          // clean cache; an open or newly edited shared session always wins.
+          doc.content = rawMarkdown;
+          setPathSnapshot(targetRelPath, rawMarkdown);
+          doc.saveStatus = 'saved';
+        }
+        pane.document = doc;
+      } else {
+        loadMarkdown(rawMarkdown, { markAsSaved: true, relPath: targetRelPath });
+        activeMarkdownRelPath.value = targetRelPath;
+      }
       if (showSuccessToast) {
         showToast(`Markdown loaded: ${targetRelPath}`);
       }
@@ -594,8 +649,6 @@ export const useMarkdownDocument = ({
     } catch (error) {
       showToast(`Load markdown failed: ${String(error?.message || error || "unknown_error")}`);
       return false;
-    } finally {
-      markdownHydrating.value = false;
     }
   };
 
@@ -603,7 +656,7 @@ export const useMarkdownDocument = ({
     const previousRelPath = normalizeRelPath(activeMarkdownRelPath.value);
     if (!preserveActiveFile) {
       activeMarkdownRelPath.value = "";
-      if (previousRelPath) {
+      if (previousRelPath && !workspace) {
         lastSavedMarkdownByPath.delete(previousRelPath);
       }
     }
@@ -636,11 +689,34 @@ export const useMarkdownDocument = ({
     if (!activeMarkdownRelPath.value || !isMarkdownDirty()) {
       return;
     }
-    scheduleActiveMarkdownSave();
+    if (!workspace) scheduleActiveMarkdownSave();
   });
 
+  if (workspace) watch(() => workspace.documents.map(doc => [doc, doc.content, doc.relPath]), (entries, oldEntries = []) => {
+    for (const [doc, content, path] of entries) {
+      const old = oldEntries.find(entry => entry[0] === doc);
+      if (path && (!old || old[1] !== content) && isMarkdownDirty(path, content)) scheduleActiveMarkdownSave(doc);
+    }
+  });
+
+  function acceptExternalMarkdown(relPath, content) {
+    const doc = workspace?.findDocument(relPath);
+    if (!doc) return;
+    const normalized = normalizeMarkdownDocument(content);
+    if (normalizeMarkdownDocument(doc.content) === normalized) { setPathSnapshot(relPath, normalized); doc.externalContent = null; return; }
+    if (isMarkdownDirty(relPath, doc.content)) {
+      doc.saveStatus = 'error';
+      doc.externalContent = normalized;
+      doc.lastSaveError = localeText('另一窗口已修改此文档，编辑已保留。按 Ctrl+S 比较版本。', 'Another window changed this document. Your edits are retained. Press Ctrl+S to compare versions.');
+      showToast(doc.lastSaveError); return;
+    }
+    clearScheduledMarkdownSave(relPath);
+    setPathSnapshot(relPath, normalized);
+    doc.content = normalized; doc.saveStatus = 'saved'; doc.lastSavedAt = Date.now(); doc.lastSaveError = ''; doc.externalContent = null;
+  }
+
   watch(activeMarkdownRelPath, () => {
-    clearScheduledMarkdownSave();
+    if (!workspace) clearScheduledMarkdownSave();
     if (!activeMarkdownRelPath.value) {
       saveStatus.value = "idle";
       lastSavedAt.value = 0;
@@ -649,11 +725,13 @@ export const useMarkdownDocument = ({
   });
 
   onBeforeUnmount(() => {
-    clearScheduledMarkdownSave();
+    for (const timer of markdownSaveTimers.values()) clearTimeout(timer);
+    markdownSaveTimers.clear();
   });
 
   return {
     activeMarkdownRelPath,
+    acceptExternalMarkdown,
     activeStep,
     appendMarkdownImage,
     clearScheduledMarkdownSave,
@@ -661,6 +739,8 @@ export const useMarkdownDocument = ({
     extractMarkdownSections,
     extractHeadingOutline,
     flushPendingMarkdownSave,
+    flushAllMarkdownSaves: () => Promise.all((workspace?.documents || []).filter(doc => doc.relPath && isMarkdownDirty(doc.relPath, doc.content)).map(doc => flushPendingMarkdownSave(doc.relPath))),
+    markDocumentSaved: setPathSnapshot,
     formatBytes,
     currentId,
     currentStepIndex,

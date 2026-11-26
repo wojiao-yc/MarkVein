@@ -6,6 +6,8 @@ const { randomUUID } = require("node:crypto");
 const pty = require("node-pty");
 
 let mainWindow = null;
+const browserImports = [];
+let captureServer;
 const sessions = new Map();
 const MAX_WORKSPACE_MARKDOWN_BYTES = 20 * 1024 * 1024;
 const APP_NAME = "MarkVein";
@@ -13,6 +15,8 @@ const APP_ID = "com.markvein.desktop";
 const APP_ICON_PATH = path.join(__dirname, "..", "MarkVein.png");
 
 app.setName(APP_NAME);
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
 if (process.platform === "win32") {
   app.setAppUserModelId(APP_ID);
 }
@@ -473,8 +477,10 @@ const killAllSessions = () => {
   }
 };
 
-const createWindow = async () => {
-  mainWindow = new BrowserWindow({
+const { createEditorWindowManager, canWriteDocument } = require('./editor-windows.cjs');
+const editorWindows = createEditorWindowManager({ BrowserWindow, ipcMain, dialog, screen, createWindow: options => createWindow(options), ensureWorkspaceDir, resolveWorkspacePath, maxFileBytes: MAX_WORKSPACE_MARKDOWN_BYTES });
+const createWindow = async (options = {}) => {
+  const win = new BrowserWindow({
     title: APP_NAME,
     width: 1400,
     height: 900,
@@ -498,25 +504,29 @@ const createWindow = async () => {
     }
   });
 
+  editorWindows.register(win, options);
+  if (!mainWindow) mainWindow = win;
+  const query = options.key ? { editorWindow: options.key } : {};
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
-    await mainWindow.loadURL(devUrl);
+    const url = new URL(devUrl); if (options.key) url.searchParams.set('editorWindow', options.key);
+    await win.loadURL(url.href);
   } else {
     const bundledRenderer = path.join(__dirname, "renderer-dist", "index.html");
     if (fs.existsSync(bundledRenderer)) {
-      await mainWindow.loadFile(bundledRenderer);
+      await win.loadFile(bundledRenderer, { query });
     } else {
       const message = "Renderer build not found. Run `npm run build:renderer` in desktop/ first.";
-      await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(message)}`);
+      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(message)}`);
     }
   }
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
   });
 
-  mainWindow.webContents.on("before-input-event", (event, input) => {
+  win.webContents.on("before-input-event", (event, input) => {
     const key = String(input?.key || "").toLowerCase();
     const toggleByF12 = key === "f12";
     const toggleByShortcut = (Boolean(input?.control) || Boolean(input?.meta))
@@ -526,34 +536,39 @@ const createWindow = async () => {
       return;
     }
     event.preventDefault();
-    if (mainWindow.webContents.isDevToolsOpened()) {
-      mainWindow.webContents.closeDevTools();
+    if (win.webContents.isDevToolsOpened()) {
+      win.webContents.closeDevTools();
       return;
     }
-    mainWindow.webContents.openDevTools({ mode: "detach" });
+    win.webContents.openDevTools({ mode: "detach" });
   });
 
   const emitMaximizedChanged = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) {
+    if (!win || win.isDestroyed()) {
       return;
     }
-    mainWindow.webContents.send("desktop:window:maximized-changed", {
-      maximized: mainWindow.isMaximized()
+    win.webContents.send("desktop:window:maximized-changed", {
+      maximized: win.isMaximized()
     });
   };
 
-  mainWindow.on("maximize", emitMaximizedChanged);
-  mainWindow.on("unmaximize", emitMaximizedChanged);
-  mainWindow.on("enter-full-screen", emitMaximizedChanged);
-  mainWindow.on("leave-full-screen", emitMaximizedChanged);
+  win.on("maximize", emitMaximizedChanged);
+  win.on("unmaximize", emitMaximizedChanged);
+  win.on("enter-full-screen", emitMaximizedChanged);
+  win.on("leave-full-screen", emitMaximizedChanged);
   emitMaximizedChanged();
 
-  mainWindow.on("closed", () => {
-    mainWindow = null;
+  const ownerId = win.webContents.id;
+  win.on("closed", () => {
+    for (const [sessionId, session] of sessions) if (session.ownerId === ownerId) { try { session.pty.kill(); } catch {} sessions.delete(sessionId); }
+    if (mainWindow === win) mainWindow = [...editorWindows.windows.values()].find(context => !context.window.isDestroyed())?.window || null;
   });
+  return win;
 };
 
 ipcMain.handle("desktop:pty:create", async (_event, payload = {}) => {
+  const ownerWindow = editorWindows.windowFor(_event);
+  if (!ownerWindow) throw new Error("window_unavailable");
   const shellTarget = resolveShell(payload.shell);
   const cols = clamp(Number(payload.cols || 120), 20, 400);
   const rows = clamp(Number(payload.rows || 30), 5, 200);
@@ -574,24 +589,25 @@ ipcMain.handle("desktop:pty:create", async (_event, payload = {}) => {
   const sessionId = randomUUID().replace(/-/g, "");
   sessions.set(sessionId, {
     sessionId,
+    ownerId: _event.sender.id,
     shell: shellTarget.resolved,
     cwd,
     pty: spawned
   });
 
   spawned.onData((data) => {
-    if (!mainWindow || mainWindow.isDestroyed()) {
+    if (!ownerWindow || ownerWindow.isDestroyed()) {
       return;
     }
-    mainWindow.webContents.send("desktop:pty:data", { sessionId, data });
+    ownerWindow.webContents.send("desktop:pty:data", { sessionId, data });
   });
 
   spawned.onExit((exit) => {
     sessions.delete(sessionId);
-    if (!mainWindow || mainWindow.isDestroyed()) {
+    if (!ownerWindow || ownerWindow.isDestroyed()) {
       return;
     }
-    mainWindow.webContents.send("desktop:pty:exit", {
+    ownerWindow.webContents.send("desktop:pty:exit", {
       sessionId,
       exitCode: exit?.exitCode ?? 0,
       signal: exit?.signal ?? 0
@@ -610,7 +626,7 @@ ipcMain.handle("desktop:pty:write", async (_event, payload = {}) => {
   const sessionId = String(payload.sessionId || "");
   const data = String(payload.data || "");
   const item = sessions.get(sessionId);
-  if (!item) {
+  if (!item || item.ownerId !== _event.sender.id) {
     throw new Error("session_not_found");
   }
   if (data.length > 0) {
@@ -622,7 +638,7 @@ ipcMain.handle("desktop:pty:write", async (_event, payload = {}) => {
 ipcMain.handle("desktop:pty:resize", async (_event, payload = {}) => {
   const sessionId = String(payload.sessionId || "");
   const item = sessions.get(sessionId);
-  if (!item) {
+  if (!item || item.ownerId !== _event.sender.id) {
     throw new Error("session_not_found");
   }
   const cols = clamp(Number(payload.cols || 80), 20, 400);
@@ -634,7 +650,7 @@ ipcMain.handle("desktop:pty:resize", async (_event, payload = {}) => {
 ipcMain.handle("desktop:pty:kill", async (_event, payload = {}) => {
   const sessionId = String(payload.sessionId || "");
   const item = sessions.get(sessionId);
-  if (!item) {
+  if (!item || item.ownerId !== _event.sender.id) {
     return { ok: true };
   }
   try {
@@ -646,105 +662,14 @@ ipcMain.handle("desktop:pty:kill", async (_event, payload = {}) => {
   return { ok: true };
 });
 
-ipcMain.handle("desktop:pty:list", async () => ({
-  sessions: [...sessions.values()].map((item) => ({
+ipcMain.handle("desktop:pty:list", async (_event) => ({
+  sessions: [...sessions.values()].filter(item => item.ownerId === _event.sender.id).map((item) => ({
     sessionId: item.sessionId,
     shell: item.shell,
     cwd: item.cwd,
     pid: item.pty.pid
   }))
 }));
-
-ipcMain.handle("desktop:window:set-fullscreen", async (_event, payload = {}) => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return { ok: false };
-  }
-  const enabled = Boolean(payload.enabled);
-  mainWindow.setFullScreen(enabled);
-  mainWindow.setMenuBarVisibility(false);
-  return { ok: true, fullscreen: mainWindow.isFullScreen() };
-});
-
-ipcMain.handle("desktop:window:is-fullscreen", async () => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return false;
-  }
-  return mainWindow.isFullScreen();
-});
-
-ipcMain.handle("desktop:window:minimize", async () => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return { ok: false };
-  }
-  mainWindow.minimize();
-  return { ok: true };
-});
-
-ipcMain.handle("desktop:window:toggle-maximize", async () => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return { ok: false, maximized: false };
-  }
-  if (mainWindow.isFullScreen()) {
-    mainWindow.setFullScreen(false);
-  }
-  if (mainWindow.isMaximized()) {
-    mainWindow.unmaximize();
-  } else {
-    mainWindow.maximize();
-  }
-  return { ok: true, maximized: mainWindow.isMaximized() };
-});
-
-ipcMain.handle("desktop:window:is-maximized", async () => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return false;
-  }
-  return mainWindow.isMaximized();
-});
-
-ipcMain.handle("desktop:window:drag-from-maximized", async (_event, payload = {}) => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return { ok: false, maximized: false };
-  }
-  if (mainWindow.isFullScreen()) {
-    mainWindow.setFullScreen(false);
-  }
-  if (!mainWindow.isMaximized()) {
-    return { ok: true, maximized: false };
-  }
-  const screenX = Number(payload?.screenX || 0);
-  const screenY = Number(payload?.screenY || 0);
-  const clientX = Number(payload?.clientX || 0);
-  const viewportWidth = Math.max(1, Number(payload?.viewportWidth || 1));
-  const pointerRatio = clamp(clientX / viewportWidth, 0.06, 0.94);
-
-  mainWindow.unmaximize();
-  const bounds = mainWindow.getBounds();
-  const display = screen.getDisplayNearestPoint({
-    x: Math.round(screenX),
-    y: Math.round(screenY)
-  });
-  const workArea = display?.workArea || { x: 0, y: 0, width: bounds.width, height: bounds.height };
-  const targetX = Math.round(screenX - bounds.width * pointerRatio);
-  const targetY = Math.round(screenY - 14);
-  const maxX = workArea.x + Math.max(0, workArea.width - bounds.width);
-  const maxY = workArea.y + Math.max(0, workArea.height - bounds.height);
-
-  mainWindow.setPosition(
-    clamp(targetX, workArea.x, maxX),
-    clamp(targetY, workArea.y, maxY)
-  );
-
-  return { ok: true, maximized: false };
-});
-
-ipcMain.handle("desktop:window:close", async () => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return { ok: false };
-  }
-  mainWindow.close();
-  return { ok: true };
-});
 
 ipcMain.handle("desktop:window:open-external", async (_event, payload = {}) => {
   const url = String(payload?.url || "").trim();
@@ -763,86 +688,43 @@ ipcMain.handle("desktop:window:open-external", async (_event, payload = {}) => {
   }
 });
 
-ipcMain.handle("desktop:window:export-pdf", async (_event, payload = {}) => {
-  const parentWindow = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  const rawTitle = String(payload?.title || "document").trim() || "document";
-  const suggestedName = `${rawTitle.replace(/[<>:\"/\\|?*\u0000-\u001F]+/g, "-").trim() || "document"}.pdf`;
-  const html = String(payload?.html || "").trim();
-  const cssText = String(payload?.cssText || "").trim();
-  if (!html) {
-    return { ok: false, error: "empty_export_html" };
-  }
-
-  let printWindow = null;
-  try {
-    const saveResult = await dialog.showSaveDialog(parentWindow, {
-      title: "导出为 PDF",
-      defaultPath: path.join(app.getPath("documents"), suggestedName),
-      filters: [{ name: "PDF", extensions: ["pdf"] }]
-    });
-    if (saveResult.canceled || !saveResult.filePath) {
-      return { ok: false, canceled: true };
-    }
-
-    printWindow = new BrowserWindow({
-      show: false,
-      width: 1280,
-      height: 900,
-      backgroundColor: "#ffffff",
-      webPreferences: {
-        sandbox: false
-      }
-    });
-
-    const documentHtml = `<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <title>${rawTitle}</title>
-    <style>
-      html, body { margin: 0; padding: 0; }
-      body { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
-      ${cssText}
-    </style>
-  </head>
-  <body>
-    ${html}
-  </body>
-</html>`;
-
-    await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(documentHtml)}`);
-    const pdfBuffer = await printWindow.webContents.printToPDF({
-      printBackground: true,
-      preferCSSPageSize: true,
-      margins: { top: 0, bottom: 0, left: 0, right: 0 }
-    });
-    fs.writeFileSync(saveResult.filePath, pdfBuffer);
-    return {
-      ok: true,
-      filePath: saveResult.filePath
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      error: String(error?.message || error || "export_pdf_failed")
-    };
-  } finally {
-    if (printWindow && !printWindow.isDestroyed()) {
-      printWindow.close();
-    }
-  }
+require('./document-export.cjs').registerDocumentExport({
+  ipcMain, BrowserWindow, dialog, app,
+  getParent: event => editorWindows.windowFor(event) || undefined,
+  getWorkspaceRoot: event => editorWindows.rootFor(event),
+  getImageRoot: ensureDesktopImageDir
 });
 
-ipcMain.handle("desktop:data:get-workspace-root", async () => {
-  const rootPath = ensureWorkspaceDir();
+const { prepareAnswerAssets, saveImportedAnswer } = require('./answer-import.cjs');
+const { startCaptureServer, registerNativeHost } = require('./browser-import-bridge.cjs');
+const importContext = event => ({ workspaceRoot: editorWindows.rootFor(event), imageRoot: ensureDesktopImageDir(), imageRoots: [path.join(app.getPath('appData'), 'gemini-doc-desktop', 'images')], appRoot: __dirname });
+// Only the trusted app frame can request filesystem operations. Browser pages
+// reach the bounded capture queue, then require a visible import review.
+const handleImport = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
+  if (!editorWindows.windowFor(event)) return { ok: false, error: 'Untrusted import request' };
+  try { return await fn(payload || {}, event); } catch (error) { return { ok: false, error: error.message }; }
+});
+handleImport('desktop:import:prepare', (payload, event) => prepareAnswerAssets(payload, importContext(event)));
+handleImport('desktop:import:save', (payload, event) => saveImportedAnswer(payload, editorWindows.rootFor(event)));
+handleImport('desktop:import:next', () => browserImports.shift() || null);
+handleImport('desktop:import:register', payload => registerNativeHost({ extensionId: String(payload.extensionId || '').trim(), app, directory: __dirname }));
+handleImport('desktop:import:extension', async () => {
+  const folder = path.join(app.getPath('userData'), 'MarkVein-browser-extension');
+  await fs.promises.mkdir(folder, { recursive: true });
+  await fs.promises.cp(path.join(__dirname, 'browser-extension'), folder, { recursive: true });
+  await shell.openPath(folder); return { ok: true, folder };
+});
+
+ipcMain.handle("desktop:data:get-workspace-root", async (_event) => {
+  const rootPath = editorWindows.rootFor(_event);
   return {
     ok: true,
     rootPath
   };
 });
 
-ipcMain.handle("desktop:data:read-workspace-tree", async () => {
-  const rootPath = ensureWorkspaceDir();
+ipcMain.handle("desktop:data:read-workspace-tree", async (_event) => {
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot } = resolveWorkspacePath(rootPath, "");
     const tree = readWorkspaceTreeNode(absRoot, "");
@@ -862,7 +744,7 @@ ipcMain.handle("desktop:data:read-workspace-tree", async () => {
 
 /* legacy create handlers (kept commented due historical encoding issues)
 ipcMain.handle("desktop:data:create-workspace-file", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget: parentAbs, relPath: parentRelPath } = resolveWorkspacePath(
       rootPath,
@@ -909,7 +791,7 @@ ipcMain.handle("desktop:data:create-workspace-file", async (_event, payload = {}
 });
 
 ipcMain.handle("desktop:data:create-workspace-folder", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget: parentAbs, relPath: parentRelPath } = resolveWorkspacePath(
       rootPath,
@@ -948,7 +830,7 @@ ipcMain.handle("desktop:data:create-workspace-folder", async (_event, payload = 
 });
 
 ipcMain.handle("desktop:data:read-workspace-file", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget, relPath } = resolveWorkspacePath(rootPath, payload?.relPath || "");
     if (!relPath) {
@@ -991,7 +873,7 @@ ipcMain.handle("desktop:data:read-workspace-file", async (_event, payload = {}) 
 });
 
 ipcMain.handle("desktop:data:write-workspace-file", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget, relPath } = resolveWorkspacePath(rootPath, payload?.relPath || "");
     if (!relPath) {
@@ -1004,7 +886,11 @@ ipcMain.handle("desktop:data:write-workspace-file", async (_event, payload = {})
     }
     const content = String(payload?.content ?? "");
     const encoding = payload?.encoding === "base64" ? "base64" : "utf8";
+    if (encoding === 'utf8' && /\.(md|markdown)$/i.test(relPath) && fs.existsSync(absTarget) && !canWriteDocument({ current: fs.readFileSync(absTarget, 'utf8'), expected: payload.expectedContent, content })) {
+      return { ok: false, error: 'document_changed_in_another_window', currentContent: fs.readFileSync(absTarget, 'utf8') };
+    }
     fs.writeFileSync(absTarget, content, encoding);
+    if (encoding === 'utf8' && /\.(md|markdown)$/i.test(relPath)) editorWindows.broadcastSaved(_event, absRoot, relPath, content);
     return {
       ok: true,
       rootPath: absRoot,
@@ -1020,8 +906,8 @@ ipcMain.handle("desktop:data:write-workspace-file", async (_event, payload = {})
   }
 });
 
-ipcMain.handle("desktop:data:open-workspace-dir", async () => {
-  const rootPath = ensureWorkspaceDir();
+ipcMain.handle("desktop:data:open-workspace-dir", async (_event) => {
+  const rootPath = editorWindows.rootFor(_event);
   const error = await shell.openPath(rootPath);
   return {
     ok: !error,
@@ -1033,7 +919,7 @@ ipcMain.handle("desktop:data:open-workspace-dir", async () => {
 */
 
 ipcMain.handle("desktop:data:create-workspace-file", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget: parentAbs, relPath: parentRelPath } = resolveWorkspacePath(
       rootPath,
@@ -1071,7 +957,7 @@ ipcMain.handle("desktop:data:create-workspace-file", async (_event, payload = {}
 });
 
 ipcMain.handle("desktop:data:create-workspace-folder", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget: parentAbs, relPath: parentRelPath } = resolveWorkspacePath(
       rootPath,
@@ -1106,7 +992,7 @@ ipcMain.handle("desktop:data:create-workspace-folder", async (_event, payload = 
 });
 
 ipcMain.handle("desktop:data:rename-workspace-node", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const {
       absRoot,
@@ -1157,7 +1043,7 @@ ipcMain.handle("desktop:data:rename-workspace-node", async (_event, payload = {}
 });
 
 ipcMain.handle("desktop:data:delete-workspace-node", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget, relPath } = resolveWorkspaceNodeTarget(rootPath, payload?.relPath || "");
     const stat = fs.statSync(absTarget);
@@ -1181,7 +1067,7 @@ ipcMain.handle("desktop:data:confirm-workspace-delete", async (_event, payload =
   const kind = payload?.kind === "folder" ? "folder" : "file";
   const typeLabel = kind === "folder" ? "文件夹" : "文件";
   const name = String(payload?.name || "").trim();
-  const parentWindow = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+  const parentWindow = editorWindows.windowFor(_event) || undefined;
 
   const result = await dialog.showMessageBox(parentWindow, {
     type: "warning",
@@ -1200,8 +1086,8 @@ ipcMain.handle("desktop:data:confirm-workspace-delete", async (_event, payload =
   };
 });
 
-ipcMain.handle("desktop:data:open-workspace-dir", async () => {
-  const rootPath = ensureWorkspaceDir();
+ipcMain.handle("desktop:data:open-workspace-dir", async (_event) => {
+  const rootPath = editorWindows.rootFor(_event);
   const error = await shell.openPath(rootPath);
   return {
     ok: !error,
@@ -1211,7 +1097,7 @@ ipcMain.handle("desktop:data:open-workspace-dir", async () => {
 });
 
 ipcMain.handle("desktop:data:read-workspace-file", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget, relPath } = resolveWorkspacePath(rootPath, payload?.relPath || "");
     if (!relPath) {
@@ -1241,7 +1127,7 @@ ipcMain.handle("desktop:data:read-workspace-file", async (_event, payload = {}) 
 });
 
 ipcMain.handle("desktop:data:write-workspace-file", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget, relPath } = resolveWorkspacePath(rootPath, payload?.relPath || "");
     if (!relPath) {
@@ -1254,7 +1140,11 @@ ipcMain.handle("desktop:data:write-workspace-file", async (_event, payload = {})
     }
     const content = String(payload?.content ?? "");
     const encoding = payload?.encoding === "base64" ? "base64" : "utf8";
+    if (encoding === 'utf8' && /\.(md|markdown)$/i.test(relPath) && fs.existsSync(absTarget) && !canWriteDocument({ current: fs.readFileSync(absTarget, 'utf8'), expected: payload.expectedContent, content })) {
+      return { ok: false, error: 'document_changed_in_another_window', currentContent: fs.readFileSync(absTarget, 'utf8') };
+    }
     fs.writeFileSync(absTarget, content, encoding);
+    if (encoding === 'utf8' && /\.(md|markdown)$/i.test(relPath)) editorWindows.broadcastSaved(_event, absRoot, relPath, content);
     return {
       ok: true,
       rootPath: absRoot,
@@ -1271,7 +1161,7 @@ ipcMain.handle("desktop:data:write-workspace-file", async (_event, payload = {})
 });
 
 ipcMain.handle("desktop:data:move-workspace-node", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const {
       absRoot,
@@ -1339,7 +1229,7 @@ ipcMain.handle("desktop:data:move-workspace-node", async (_event, payload = {}) 
 });
 
 ipcMain.handle("desktop:data:duplicate-workspace-node", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const {
       absRoot,
@@ -1389,7 +1279,7 @@ ipcMain.handle("desktop:data:duplicate-workspace-node", async (_event, payload =
 });
 
 ipcMain.handle("desktop:data:reveal-workspace-node", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const { absRoot, absTarget, relPath } = resolveWorkspaceNodeTarget(rootPath, payload?.relPath || "");
     shell.showItemInFolder(absTarget);
@@ -1409,7 +1299,7 @@ ipcMain.handle("desktop:data:reveal-workspace-node", async (_event, payload = {}
 });
 
 ipcMain.handle("desktop:data:import-workspace-file", async (_event, payload = {}) => {
-  const rootPath = ensureWorkspaceDir();
+  const rootPath = editorWindows.rootFor(_event);
   try {
     const result = importWorkspaceFilePayload({
       rootPath,
@@ -1436,12 +1326,13 @@ ipcMain.handle("desktop:data:import-workspace-file", async (_event, payload = {}
   }
 });
 
-ipcMain.handle("desktop:data:pick-workspace-root", async () => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
+ipcMain.handle("desktop:data:pick-workspace-root", async (_event) => {
+  const targetWindow = editorWindows.windowFor(_event);
+  if (!targetWindow || targetWindow.isDestroyed()) {
     return { ok: false, error: "window_unavailable" };
   }
-  const currentRoot = ensureWorkspaceDir();
-  const picked = await dialog.showOpenDialog(mainWindow, {
+  const currentRoot = editorWindows.rootFor(_event);
+  const picked = await dialog.showOpenDialog(targetWindow, {
     title: "Select workspace root",
     defaultPath: currentRoot,
     properties: ["openDirectory", "createDirectory"]
@@ -1450,7 +1341,10 @@ ipcMain.handle("desktop:data:pick-workspace-root", async () => {
     return { ok: false, canceled: true, rootPath: currentRoot };
   }
   try {
-    const rootPath = setWorkspaceRootDir(picked.filePaths[0]);
+    const rootPath = path.resolve(picked.filePaths[0]);
+    if (!fs.statSync(rootPath).isDirectory()) throw new Error('workspace_root_not_directory');
+    if (!editorWindows.windows.get(targetWindow.id)?.key) setWorkspaceRootDir(rootPath);
+    editorWindows.setRoot(_event, rootPath);
     return { ok: true, rootPath };
   } catch (error) {
     return {
@@ -1476,12 +1370,13 @@ ipcMain.handle("desktop:assets:open-image-dir", async () => {
   };
 });
 
-ipcMain.handle("desktop:assets:pick-image", async () => {
-  if (!mainWindow || mainWindow.isDestroyed()) {
+ipcMain.handle("desktop:assets:pick-image", async (_event) => {
+  const targetWindow = editorWindows.windowFor(_event);
+  if (!targetWindow || targetWindow.isDestroyed()) {
     return { ok: false, error: "window_unavailable" };
   }
 
-  const picked = await dialog.showOpenDialog(mainWindow, {
+  const picked = await dialog.showOpenDialog(targetWindow, {
     title: "Select image to insert",
     properties: ["openFile"],
     filters: [
@@ -1517,6 +1412,14 @@ ipcMain.handle("desktop:assets:pick-image", async () => {
 });
 
 app.whenReady().then(async () => {
+  try {
+    captureServer = await startCaptureServer(payload => {
+      if (browserImports.length >= 5) throw new Error('Import queue is full. Review pending imports in MarkVein first.');
+      browserImports.push(payload);
+      if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); mainWindow.webContents.send('desktop:import:available'); }
+      return { queued: true };
+    });
+  } catch (error) { console.error('Browser import unavailable:', error.message); }
   protocol.registerFileProtocol("markvein-file", (request, callback) => {
     try {
       const parsed = new URL(request.url);
@@ -1556,6 +1459,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  captureServer?.close();
   killAllSessions();
 });
 

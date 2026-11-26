@@ -50,6 +50,10 @@
   cursor: not-allowed;
 }
 
+.yc-editor-context-item:is(:hover, :focus-visible, .is-active, .is-open):not(:disabled) .yc-editor-context-arrow {
+  color: currentColor;
+}
+
 .yc-editor-context-item.is-disabled:hover,
 .yc-editor-context-item:disabled:hover {
   background: transparent;

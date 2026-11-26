@@ -1,5 +1,15 @@
 const { contextBridge, ipcRenderer, clipboard } = require("electron");
 
+contextBridge.exposeInMainWorld('desktopImport', {
+  readClipboard: () => ({ html: clipboard.readHTML(), text: clipboard.readText() }),
+  prepare: payload => ipcRenderer.invoke('desktop:import:prepare', payload),
+  save: payload => ipcRenderer.invoke('desktop:import:save', payload),
+  next: () => ipcRenderer.invoke('desktop:import:next'),
+  register: payload => ipcRenderer.invoke('desktop:import:register', payload),
+  extension: () => ipcRenderer.invoke('desktop:import:extension'),
+  onAvailable: handler => { const listener = () => handler(); ipcRenderer.on('desktop:import:available', listener); return () => ipcRenderer.removeListener('desktop:import:available', listener); }
+});
+
 contextBridge.exposeInMainWorld("desktopPty", {
   isDesktop: true,
   platform: process.platform,
@@ -33,6 +43,8 @@ contextBridge.exposeInMainWorld("desktopPty", {
 });
 
 contextBridge.exposeInMainWorld("desktopWindow", {
+  openEditorWindow: payload => ipcRenderer.invoke('desktop:window:open-editor', payload),
+  getEditorContext: () => ipcRenderer.invoke('desktop:window:editor-context'),
   setFullscreen: (enabled) => ipcRenderer.invoke("desktop:window:set-fullscreen", { enabled: Boolean(enabled) }),
   isFullscreen: () => ipcRenderer.invoke("desktop:window:is-fullscreen"),
   minimize: () => ipcRenderer.invoke("desktop:window:minimize"),
@@ -41,7 +53,8 @@ contextBridge.exposeInMainWorld("desktopWindow", {
   dragFromMaximized: (payload = {}) => ipcRenderer.invoke("desktop:window:drag-from-maximized", payload),
   close: () => ipcRenderer.invoke("desktop:window:close"),
   openExternal: (url) => ipcRenderer.invoke("desktop:window:open-external", { url }),
-  exportPdf: (payload = {}) => ipcRenderer.invoke("desktop:window:export-pdf", payload),
+  readExportAsset: (payload = {}) => ipcRenderer.invoke("desktop:export:read-asset", payload),
+  saveDocumentExport: (payload = {}) => ipcRenderer.invoke("desktop:export:save", payload),
   onMaximizedChanged: (handler) => {
     if (typeof handler !== "function") {
       return () => {};
@@ -58,6 +71,12 @@ contextBridge.exposeInMainWorld("desktopWindow", {
 });
 
 contextBridge.exposeInMainWorld("desktopData", {
+  pickMarkdownFile: payload => ipcRenderer.invoke('desktop:data:pick-markdown-file', payload),
+  onDocumentSaved: handler => {
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on('desktop:data:document-saved', listener);
+    return () => ipcRenderer.removeListener('desktop:data:document-saved', listener);
+  },
   getWorkspaceRoot: () => ipcRenderer.invoke("desktop:data:get-workspace-root"),
   readWorkspaceTree: () => ipcRenderer.invoke("desktop:data:read-workspace-tree"),
   createWorkspaceFile: (payload = {}) => ipcRenderer.invoke("desktop:data:create-workspace-file", payload),

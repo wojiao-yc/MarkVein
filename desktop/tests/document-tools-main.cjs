@@ -1,0 +1,57 @@
+const { app, BrowserWindow, ipcMain } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const assert = require('node:assert/strict');
+const { readExportAsset } = require('../document-export.cjs');
+const { prepareAnswerAssets, saveImportedAnswer } = require('../answer-import.cjs');
+app.setPath('userData', path.join(os.tmpdir(), `markvein-tools-tests-${process.pid}`));
+app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
+let server;
+const timeout = setTimeout(() => { console.error('Document tools suite timed out'); app.exit(1); }, 180000);
+app.whenReady().then(async () => {
+  const artifacts = path.resolve(__dirname, '../.rendering-test/document-tools'), workspaceRoot = path.join(artifacts, 'workspace');
+  await fs.mkdir(workspaceRoot, { recursive: true });
+  await fs.writeFile(path.join(workspaceRoot, 'asset.txt'), 'resource check fixture');
+  await fs.writeFile(path.join(workspaceRoot, 'broken.png'), 'not an image');
+  await fs.writeFile(path.join(workspaceRoot, 'pixel.gif'), Buffer.from('R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', 'base64'));
+  await fs.writeFile(path.join(artifacts, 'outside.txt'), 'outside workspace');
+  const context = { workspaceRoot, imageRoot: '', appRoot: path.resolve(__dirname, '..') };
+  let importedDocument;
+  ipcMain.handle('desktop:import:prepare', (_event, payload) => prepareAnswerAssets(payload, context));
+  ipcMain.handle('desktop:import:save', async (_event, payload) => { const result = await saveImportedAnswer(payload, workspaceRoot); importedDocument = { ...result, markdown: await fs.readFile(path.join(workspaceRoot, result.relPath), 'utf8') }; return result; });
+  ipcMain.handle('document-tools:import-saved', () => importedDocument);
+  ipcMain.handle('document-tools:extension-code', () => fs.readFile(path.join(__dirname, '../browser-extension/capture.js'), 'utf8'));
+  const valid = await readExportAsset({ src: 'asset.txt', currentRelPath: 'note.md', statOnly: true }, context);
+  assert.equal(valid.ok, true); assert.equal(valid.dataUrl, undefined); assert.equal(valid.relPath, 'asset.txt');
+  assert.equal((await readExportAsset({ src: '../outside.txt', statOnly: true }, context)).ok, false);
+  assert.equal((await readExportAsset({ src: 'missing.txt', statOnly: true }, context)).code, 'ENOENT');
+  let assetDelay = 0, assetReads = 0;
+  ipcMain.handle('desktop:export:read-asset', async (_event, payload) => {
+    assetReads++;
+    if (assetDelay) await new Promise(resolve => setTimeout(resolve, assetDelay));
+    return readExportAsset(payload, context);
+  });
+  process.chdir(path.resolve(__dirname, '../renderer-app'));
+  const { createServer } = await import('vite');
+  server = await createServer({ root: process.cwd(), plugins: [{ name: 'test-extension-fixture', configureServer(server) { server.middlewares.use('/__test-extension.js', async (_request, response) => { response.setHeader('Content-Type', 'text/javascript'); response.end(await fs.readFile(path.join(__dirname, '../browser-extension/capture.js'), 'utf8')); }); } }], server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, logLevel: 'error' });
+  await server.listen();
+  const win = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: { preload: path.join(__dirname, 'document-tools-preload.cjs'), offscreen: true, backgroundThrottling: false, sandbox: true, contextIsolation: true } });
+  ipcMain.handle('document-tools:controls', (_event, { delay, width, height } = {}) => {
+    if (Number.isFinite(delay)) assetDelay = Math.max(0, Math.min(delay, 2000));
+    if (Number.isFinite(width) && Number.isFinite(height)) win.setContentSize(width, height);
+    return { assetReads };
+  });
+  const errors = [];
+  win.webContents.on('console-message', event => { if (event.level === 'error' && /Vue|Uncaught|TypeError|ReferenceError/.test(event.message)) errors.push(event.message); });
+  ipcMain.handle('document-tools:screenshot', async (_event, name) => {
+    await fs.writeFile(path.join(artifacts, `${String(name).replace(/[^a-z-]/g, '')}.png`), (await win.webContents.capturePage()).toPNG());
+  });
+  await win.loadURL(server.resolvedUrls.local[0]);
+  const result = await win.webContents.executeJavaScript("import('/tests/document-tools-ui.js').then(m => m.run())");
+  await fs.writeFile(path.join(artifacts, 'final.png'), (await win.webContents.capturePage()).toPNG());
+  await fs.writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ result, errors }, null, 2));
+  console.log(JSON.stringify({ result, errors }, null, 2));
+  win.destroy(); await server.close(); clearTimeout(timeout); app.exit(result.failed || errors.length ? 1 : 0);
+}).catch(async error => { console.error(error); if (server) await server.close(); app.exit(1); });
